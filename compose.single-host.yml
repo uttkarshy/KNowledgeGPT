@@ -63,7 +63,7 @@ services:
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?required}
     volumes: ["./deploy/single-host/preflight.py:/opt/preflight.py:ro"]
   postgres:
-    image: pgvector/pgvector:pg16
+    image: pgvector/pgvector:pg16@sha256:e6d8e5e37ceb25639628e11ca011b90ff6f2b7beb9c2698b2575f3b0038a4c30
     restart: unless-stopped
     depends_on: {preflight: {condition: service_completed_successfully}}
     environment:
@@ -77,7 +77,7 @@ services:
       timeout: 3s
       retries: 40
   redis:
-    image: redis:7-alpine
+    image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
     restart: unless-stopped
     command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
     volumes: [redis_data:/data]
@@ -87,7 +87,7 @@ services:
       timeout: 3s
       retries: 30
   clamav:
-    image: clamav/clamav:stable
+    image: clamav/clamav:stable@sha256:cc5dfc094ba3afcec914ce00a860e9263d24ac6625131fc69c943cdd2bae5f56
     restart: unless-stopped
     volumes: [clamav_data:/var/lib/clamav]
     healthcheck:
@@ -97,7 +97,7 @@ services:
       retries: 40
       start_period: 120s
   minio:
-    image: quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z
+    build: {context: ./deploy/storage, target: server}
     restart: unless-stopped
     depends_on: {preflight: {condition: service_completed_successfully}}
     command: ["server", "/data", "--console-address", ":9001"]
@@ -113,7 +113,7 @@ services:
       timeout: 4s
       retries: 40
   s3-init:
-    image: quay.io/minio/mc:RELEASE.2025-08-13T08-35-41Z
+    build: {context: ./deploy/storage, target: client}
     depends_on: {minio: {condition: service_healthy}}
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER}
@@ -161,7 +161,7 @@ services:
     restart: unless-stopped
     depends_on: {backend: {condition: service_healthy}}
   proxy:
-    image: caddy:2.10-alpine
+    image: caddy:2.10-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d
     restart: unless-stopped
     depends_on: {frontend: {condition: service_healthy}}
     environment:
