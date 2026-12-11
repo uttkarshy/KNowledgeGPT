@@ -2,6 +2,8 @@
 
 The first deployment uses a new database, private MinIO bucket and staging name. The source branch supplies code only. Keep the legacy AWS workflow disabled. Do not point anything at the previous account.
 
+See the [Mumbai estimate and end-of-trial decisions](cost-and-cleanup.md).
+
 ## Run the acceptance test before AWS
 
 Use an authorized Docker host. Create a fresh checkout of this branch, copy the local .env.example to .env with mode 0600, and generate a fresh JWT secret locally. Set GOOGLE_GEMINI_API_KEY and LLM_CHAT_MODEL using a private host-side secret or restricted environment file. Use a project whose owner has checked the current model price, availability and quota. The smoke requires real Gemini generation and gemini-embedding-001 at 1,536 dimensions. A change of embedding model needs a separate migration and verification. Leave fallback disabled. Keep secrets out of GitHub and shell history.

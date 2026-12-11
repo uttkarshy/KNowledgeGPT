@@ -127,6 +127,12 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+      - name: Test staging proxy access and upload forwarding
+        run: |
+          caddy_image=$(awk '/image: caddy:/{print $2}' compose.single-host.yml)
+          docker create --name kg-ci-proxy "$caddy_image" >/dev/null
+          docker cp kg-ci-proxy:/usr/bin/caddy "$RUNNER_TEMP/kg-caddy"
+          python scripts/check_staging_proxy.py "$RUNNER_TEMP/kg-caddy"
       - name: Local environment and Compose config
         run: |
           cp .env.example .env
