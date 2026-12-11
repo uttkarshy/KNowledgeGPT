@@ -14,7 +14,9 @@ No application code changes are required.
 
 from enum import Enum
 from functools import lru_cache
-from typing import Optional
+from ipaddress import ip_address
+from typing import Literal, Optional
+from urllib.parse import urlsplit
 
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -36,6 +38,19 @@ class LLMProviderName(str, Enum):
     HUGGINGFACE = "huggingface"        # future
 
 
+def _public_https(value: str, *, allow_path: bool = False) -> bool:
+    url = urlsplit(value)
+    host = (url.hostname or "").lower().rstrip(".")
+    if url.scheme != "https" or not host or url.username or url.password or url.query or url.fragment:
+        return False
+    if not allow_path and url.path not in ("", "/"):
+        return False
+    try:
+        return ip_address(host).is_global
+    except ValueError:
+        return "." in host and "*" not in host and not host.endswith((".localhost", ".local", ".test", ".invalid"))
+
+
 class Settings(BaseSettings):
     """Central application settings, loaded from environment / .env."""
 
@@ -44,13 +59,14 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         case_sensitive=False,
         extra="ignore",
+        hide_input_in_errors=True,
     )
 
     # ---------------------------------------------------------------
     # Core app
     # ---------------------------------------------------------------
     APP_NAME: str = "KnowledgeGPT"
-    ENVIRONMENT: str = Field(default="development")  # development|staging|production
+    ENVIRONMENT: Literal["development", "test", "testing", "staging", "production"] = "development"  # development|staging|production
     DEBUG: bool = False
 
     # ---------------------------------------------------------------
@@ -81,6 +97,7 @@ class Settings(BaseSettings):
     # ---------------------------------------------------------------
     FRONTEND_BASE_URL: str = "http://localhost:3000"
     EMAIL_FROM: str = "noreply@knowledgegpt.example.com"
+    SUPPORT_INBOX: Optional[str] = None
     SMTP_HOST: Optional[str] = None
     SMTP_PORT: int = 587
     SMTP_USER: Optional[str] = None
@@ -236,15 +253,34 @@ class Settings(BaseSettings):
     def validate_deployment(self):
         if self.CELERY_TASK_SOFT_TIME_LIMIT >= self.CELERY_TASK_TIME_LIMIT:
             raise ValueError("Celery soft time limit must be below hard time limit")
-        if self.ENVIRONMENT == "production":
+        if self.ENVIRONMENT in ("production", "staging"):
             if len(self.JWT_SECRET_KEY) < 32 or any(s in self.JWT_SECRET_KEY.lower() for s in ("change", "dev-only", "test-secret")):
                 raise ValueError("Production requires a random JWT secret of at least 32 characters")
             if self.DEBUG or self.DATABASE_ECHO or not self.VIRUS_SCAN_ENABLED:
                 raise ValueError("Production requires scanning enabled and debug/SQL echo disabled")
-            if not self.CORS_ALLOWED_ORIGINS or any(not origin.startswith("https://") for origin in self.CORS_ALLOWED_ORIGINS):
-                raise ValueError("Production CORS origins must be explicit HTTPS origins")
-            if not self.FRONTEND_BASE_URL.startswith("https://"):
-                raise ValueError("Production frontend URL must use HTTPS")
+            origins = [self.FRONTEND_BASE_URL, *self.CORS_ALLOWED_ORIGINS]
+            if self.AWS_S3_ENDPOINT_URL:
+                origins.append(self.AWS_S3_PUBLIC_ENDPOINT_URL or "")
+            if not self.CORS_ALLOWED_ORIGINS or not all(_public_https(origin) for origin in origins):
+                raise ValueError("Configure public HTTPS frontend, CORS and upload origins")
+            if self.GOOGLE_OAUTH_ENABLED and not _public_https(self.GOOGLE_REDIRECT_URI, allow_path=True):
+                raise ValueError("Configure the HTTPS OAuth redirect")
+            for name in ("DATABASE_URL", "REDIS_URL"):
+                url = urlsplit(getattr(self, name))
+                if not url.hostname or url.hostname in ("localhost", "127.0.0.1", "::1") or url.hostname.endswith(".localhost"):
+                    raise ValueError(f"Configure a deployed {name}")
+            if urlsplit(self.DATABASE_URL).password in (None, "", "knowledgegpt", "test", "postgres", "password"):
+                raise ValueError("Configure a dedicated database credential")
+            if self.AWS_S3_ENDPOINT_URL and (
+                self.AWS_ACCESS_KEY_ID in (None, "", "knowledgegpt", "minioadmin", "fixture")
+                or self.AWS_SECRET_ACCESS_KEY in (None, "", "minioadmin", "knowledgegpt-local-only", "fixture")
+            ):
+                raise ValueError("Configure dedicated storage credentials")
+            if self.JWT_SECRET_KEY_PREVIOUS and (len(self.JWT_SECRET_KEY_PREVIOUS) < 32 or
+                    any(s in self.JWT_SECRET_KEY_PREVIOUS.lower() for s in ("change", "dev-only", "test-secret"))):
+                raise ValueError("Configure a strong previous JWT secret or remove it")
+            if "LLM_CHAT_MODEL" not in self.model_fields_set or not self.LLM_CHAT_MODEL.strip():
+                raise ValueError("Select a verified generation model explicitly")
         return self
 
 

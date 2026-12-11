@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from functools import lru_cache
 import re
 import subprocess
+from functools import lru_cache
 
 import cv2
 import numpy as np
@@ -14,7 +14,6 @@ from PIL import Image
 from app.services.extraction.schemas import ExtractedBlock, ExtractedPage, SectionKind
 from app.services.extraction.table_rows import row_block
 from app.services.processing_errors import ProcessingFailure
-
 
 _TESSERACT_DISCOVERY_TIMEOUT_SECONDS = 10
 

@@ -28,7 +28,7 @@ OUTSIDE = 'What is the orbital period of Neptune in Earth years?'
 FILENAME = 'knowledgegpt-golden-path.pdf'
 
 
-def create_pdf():
+def create_pdf(scan_only=False):
     document = fitz.open()
     for content in (
         f'KnowledgeGPT acceptance reference\n\n{QUESTION}\nThe secret smoke test code word is {FACT}.\nThis code identifies the KnowledgeGPT document processing acceptance run.',
@@ -36,6 +36,15 @@ def create_pdf():
     ):
         page = document.new_page()
         assert page.insert_textbox(fitz.Rect(50, 50, 545, 790), content, fontsize=12) >= 0
+    if scan_only:
+        scan = fitz.open()
+        for source_page in document:
+            image = source_page.get_pixmap(dpi=180)
+            page = scan.new_page(width=source_page.rect.width, height=source_page.rect.height)
+            page.insert_image(page.rect, pixmap=image)
+            assert not page.get_text().strip()
+        document.close()
+        document = scan
     result = document.tobytes()
     document.close()
     return result
@@ -165,7 +174,7 @@ class Acceptance:
         self.request('GET', '/api/knowledge-bases', expected=401)
         self.account('a')
         print('PASS: password registration/login and knowledge base creation')
-        content = create_pdf()
+        content = create_pdf(self.args.scan_only)
         if self.args.pdf_output:
             Path(self.args.pdf_output).write_bytes(content)
         upload = self.request('POST', '/api/documents/upload-url', account='a', expected=201, json={
@@ -188,9 +197,16 @@ class Acceptance:
             from app.core.aws import head_object_size
             from app.core.config import get_settings
             assert head_object_size(settings=get_settings(), key=upload['s3_key']) == len(content)
+        estimate = self.request('POST', f"/api/documents/{self.ids['document']}/estimate", account='a')
+        assert estimate['estimated_credits'] is not None, 'Missing processing estimate'
+        if self.args.services_only:
+            print('PASS: real registration/login, private MinIO signed PUT, stored byte count and PDF estimate')
+            print('Provider, indexing, citations and phone acceptance require a separate full run.')
+            return
         self.request('POST', '/api/documents/confirm', account='a', json={'document_id': self.ids['document']})
         print('PASS: real two-page PDF uploaded to storage and confirmed for Celery')
-        deadline = time.monotonic() + self.args.processing_timeout
+        confirmed = time.monotonic()
+        deadline = confirmed + self.args.processing_timeout
         last = None
         while time.monotonic() < deadline:
             doc = self.request('GET', f"/api/documents/{self.ids['document']}/status", account='a')
@@ -207,6 +223,7 @@ class Acceptance:
         docs = self.request('GET', '/api/documents', account='a', params={'knowledge_base_id': self.ids['kb_a']})
         stored = next(d for d in docs if d['id'] == self.ids['document'])
         assert stored['page_count'] == 2 and stored['chunk_count'] >= 2
+        print(f"Processing wall time including queue and polling: {time.monotonic() - confirmed:.1f}s; scan_only={self.args.scan_only}")
         self.grounded(QUESTION, FACT, 1)
         self.grounded(SECOND_QUESTION, '37', 2)
         print('PASS: real Gemini streamed answers with correct facts, page/excerpt/chunk citations and second turn')
@@ -243,8 +260,12 @@ def main():
     parser.add_argument('--s3-transport-url')
     parser.add_argument('--processing-timeout', type=int, default=900)
     parser.add_argument('--verify-database', action='store_true')
+    parser.add_argument('--services-only', action='store_true', help='Stop after the real signed PUT and estimate; no model calls')
     parser.add_argument('--pdf-output')
+    parser.add_argument('--scan-only', action='store_true', help='Rasterize the synthetic pages to exercise OCR')
     args = parser.parse_args()
+    if args.services_only and not args.verify_database:
+        parser.error("--services-only requires --verify-database for stored object verification")
     test = Acceptance(args)
     try:
         test.run()

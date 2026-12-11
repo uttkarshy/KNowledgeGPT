@@ -47,8 +47,8 @@ from app.services.llm.base import (
     LLMProvider,
     LLMProviderError,
     LLMRateLimitError,
-    LLMTransientError,
     LLMTimeoutError,
+    LLMTransientError,
 )
 
 logger = logging.getLogger(__name__)

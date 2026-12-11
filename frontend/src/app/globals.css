@@ -4,6 +4,9 @@
 
 @layer base {
   html {
+    --font-fraunces: "Fraunces";
+    --font-inter: "Inter";
+    --font-plex-mono: "IBM Plex Mono";
     @apply antialiased;
   }
   body {

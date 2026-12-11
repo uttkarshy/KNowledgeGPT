@@ -22,6 +22,7 @@ from typing import Callable
 
 from app.core.config import LLMProviderName, Settings, get_settings
 from app.services.llm.base import LLMProvider
+from app.services.llm.fallback import PrimaryWithFallbackProvider
 
 # Providers below are architectural placeholders: the interface, registry,
 # and config wiring are real and final; the implementations raise until a
@@ -37,7 +38,6 @@ from app.services.llm.future_providers import (
 )
 from app.services.llm.gemini_provider import GeminiProvider
 from app.services.llm.openai_provider import OpenAIProvider
-from app.services.llm.fallback import PrimaryWithFallbackProvider
 
 logger = logging.getLogger(__name__)
 

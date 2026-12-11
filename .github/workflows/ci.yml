@@ -86,6 +86,18 @@ jobs:
           NEXT_PUBLIC_API_BASE_URL: http://localhost:8000
         run: npm run typecheck && npm run build
 
+  mobile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - working-directory: mobile
+        run: npm ci --no-audit --no-fund && npm run typecheck && npm test
+
   terraform:
     runs-on: ubuntu-latest
     steps:
@@ -128,9 +140,13 @@ jobs:
         run: |
           docker compose -p knowledgegpt-ci up -d --wait --wait-timeout 900
           python scripts/check_container_source.py --project knowledgegpt-ci
+      - name: Exercise real auth, private MinIO upload and PDF estimate (no provider)
+        run: |
+          docker compose -p knowledgegpt-ci exec -T backend python /opt/knowledgegpt-scripts/smoke_test.py \
+            --verify-database --services-only --s3-transport-url http://minio:9000
       - name: Service diagnostics on failure
         if: failure()
-        run: docker compose -p knowledgegpt-ci logs --no-color --tail=120
+        run: docker compose -p knowledgegpt-ci ps -a
       - name: Cleanup
         if: always()
         run: docker compose -p knowledgegpt-ci down -v --remove-orphans

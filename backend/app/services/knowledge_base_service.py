@@ -30,7 +30,9 @@ async def create_knowledge_base(
     if count >= get_settings().MAX_KNOWLEDGE_BASES_PER_USER:
         raise HTTPException(429, "Knowledge base limit reached")
     if body.parent_folder_id:
-        await get_owned_knowledge_base(db, kb_id=body.parent_folder_id, owner_id=owner_id)
+        parent = await get_owned_knowledge_base(db, kb_id=body.parent_folder_id, owner_id=owner_id)
+        if not parent.is_folder:
+            raise KnowledgeBaseNotFoundError("Parent folder unavailable")
     kb = KnowledgeBase(
         owner_id=owner_id,
         parent_folder_id=body.parent_folder_id,

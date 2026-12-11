@@ -21,6 +21,7 @@ from app.api.chat import router as chat_router
 from app.api.deps import require_admin
 from app.api.documents import router as documents_router
 from app.api.knowledge_bases import router as knowledge_bases_router
+from app.api.support import router as support_router
 from app.core.config import get_settings
 from app.core.usage_logging import ApiUsageLoggingMiddleware
 from app.db.session import engine
@@ -119,6 +120,7 @@ async def deep_health_check(current_user=Depends(require_admin)):
 
 
 app.include_router(auth_router)
+app.include_router(support_router)
 app.include_router(billing_router)
 app.include_router(admin_router)
 app.include_router(knowledge_bases_router)

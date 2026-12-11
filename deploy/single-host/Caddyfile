@@ -1,0 +1,25 @@
+{$SITE_HOST} {
+	@private path /admin /admin/* /api/admin /api/admin/* /health/deep /docs /docs/* /redoc /openapi.json
+	respond @private 404
+	@upload {
+		path /{$S3_BUCKET_NAME}/uploads/*
+		method PUT OPTIONS
+	}
+	handle @upload {
+		request_body {
+			max_size 5MB
+		}
+		reverse_proxy minio:9000
+	}
+	handle /api/* {
+		reverse_proxy backend:8000 {
+			flush_interval -1
+		}
+	}
+	handle /health {
+		reverse_proxy backend:8000
+	}
+	handle {
+		reverse_proxy frontend:3000
+	}
+}

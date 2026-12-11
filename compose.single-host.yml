@@ -1,0 +1,181 @@
+name: knowledgegpt-stage
+
+x-app-env: &app-env
+  ENVIRONMENT: production
+  DATABASE_URL: postgresql+asyncpg://knowledgegpt:${DB_PASSWORD:?required}@postgres:5432/knowledgegpt
+  REDIS_URL: redis://redis:6379/0
+  CLAMAV_HOST: clamav
+  VIRUS_SCAN_ENABLED: "true"
+  JWT_SECRET_KEY: ${JWT_SECRET_KEY:?required}
+  AWS_EC2_METADATA_DISABLED: "true"
+  AWS_REGION: ap-south-1
+  AWS_ACCESS_KEY_ID: ${STORAGE_USER:?required}
+  AWS_SECRET_ACCESS_KEY: ${STORAGE_PASSWORD:?required}
+  AWS_S3_ENDPOINT_URL: http://minio:9000
+  AWS_S3_PUBLIC_ENDPOINT_URL: https://${SITE_HOST:?required}
+  S3_BUCKET_NAME: ${S3_BUCKET_NAME:?required}
+  FRONTEND_BASE_URL: https://${SITE_HOST}
+  CORS_ALLOWED_ORIGINS: '["https://${SITE_HOST}"]'
+  GOOGLE_REDIRECT_URI: https://${SITE_HOST}/auth/google/callback
+  SMTP_HOST: ${SMTP_HOST:?required}
+  SMTP_PORT: ${SMTP_PORT:-587}
+  SMTP_USER: ${SMTP_USER:?required}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:?required}
+  EMAIL_FROM: ${EMAIL_FROM:?required}
+  SUPPORT_INBOX: ${SUPPORT_INBOX:?required}
+  REGISTRATION_ENABLED: ${REGISTRATION_ENABLED:-false}
+  LLM_PROVIDER: gemini
+  GOOGLE_GEMINI_API_KEY: ${GOOGLE_GEMINI_API_KEY:?required}
+  LLM_CHAT_MODEL: ${LLM_CHAT_MODEL:?select a verified model}
+  LLM_EMBEDDING_MODEL: gemini-embedding-001
+  LLM_EMBEDDING_DIMENSIONS: 1536
+  LLM_MAX_OUTPUT_TOKENS: 768
+  DATABASE_POOL_SIZE: 3
+  DATABASE_MAX_OVERFLOW: 1
+  CELERY_CONCURRENCY: 1
+  MAX_UPLOAD_SIZE_BYTES: 5000000
+  MAX_PDF_PAGES: 20
+  PDF_PAGE_BATCH_SIZE: 2
+  EMBEDDING_BATCH_SIZE: 4
+  MAX_DOCUMENTS_PER_USER: 5
+  RATE_LIMIT_CHAT_PER_MINUTE: 4
+  RATE_LIMIT_CHAT_PER_DAY: 10
+  RATE_LIMIT_GLOBAL_CHAT_PER_DAY: 25
+  RATE_LIMIT_UPLOADS_PER_DAY: 4
+  RATE_LIMIT_GLOBAL_UPLOADS_PER_DAY: 8
+  OMP_THREAD_LIMIT: 1
+  OPENBLAS_NUM_THREADS: 1
+
+x-backend: &backend
+  image: knowledgegpt-api:${RELEASE_ID:?required}
+  build: ./backend
+  restart: unless-stopped
+  environment: *app-env
+
+services:
+  preflight:
+    image: knowledgegpt-api:${RELEASE_ID}
+    build: ./backend
+    entrypoint: ["python", "/opt/preflight.py"]
+    environment:
+      <<: *app-env
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?required}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?required}
+    volumes: ["./deploy/single-host/preflight.py:/opt/preflight.py:ro"]
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    depends_on: {preflight: {condition: service_completed_successfully}}
+    environment:
+      POSTGRES_DB: knowledgegpt
+      POSTGRES_USER: knowledgegpt
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?required}
+    volumes: [postgres_data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "knowledgegpt"]
+      interval: 5s
+      timeout: 3s
+      retries: 40
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    volumes: [redis_data:/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+  clamav:
+    image: clamav/clamav:stable
+    restart: unless-stopped
+    volumes: [clamav_data:/var/lib/clamav]
+    healthcheck:
+      test: ["CMD", "clamdscan", "--ping=1"]
+      interval: 15s
+      timeout: 10s
+      retries: 40
+      start_period: 120s
+  minio:
+    image: quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z
+    restart: unless-stopped
+    depends_on: {preflight: {condition: service_completed_successfully}}
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      MINIO_SITE_REGION: ap-south-1
+      MINIO_API_CORS_ALLOW_ORIGIN: https://${SITE_HOST}
+    volumes: [minio_data:/data]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 5s
+      timeout: 4s
+      retries: 40
+  s3-init:
+    image: quay.io/minio/mc:RELEASE.2025-08-13T08-35-41Z
+    depends_on: {minio: {condition: service_healthy}}
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      STORAGE_USER: ${STORAGE_USER}
+      STORAGE_PASSWORD: ${STORAGE_PASSWORD}
+      S3_BUCKET_NAME: ${S3_BUCKET_NAME}
+    volumes: ["./deploy/single-host/init-bucket.sh:/opt/init-bucket.sh:ro"]
+    entrypoint: ["/bin/sh", "/opt/init-bucket.sh"]
+  backend:
+    <<: *backend
+    command: ["gunicorn", "app.main:app", "-k", "uvicorn.workers.UvicornWorker", "--bind", "0.0.0.0:8000", "--workers", "1", "--timeout", "120"]
+    environment:
+      <<: *app-env
+      RUN_MIGRATIONS: "true"
+    volumes: ["./scripts:/opt/knowledgegpt-scripts:ro"]
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      clamav: {condition: service_healthy}
+      s3-init: {condition: service_completed_successfully}
+  celery-worker:
+    <<: *backend
+    depends_on: {backend: {condition: service_healthy}}
+    command: ["celery", "-A", "app.workers.celery_app", "worker", "--concurrency=1", "--loglevel=WARNING", "-Q", "document_processing"]
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A app.workers.celery_app inspect ping -d celery@$$HOSTNAME --timeout=5"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+  celery-beat:
+    <<: *backend
+    depends_on: {backend: {condition: service_healthy}}
+    command: ["celery", "-A", "app.workers.celery_app", "beat", "--loglevel=WARNING", "--schedule=/tmp/celerybeat-schedule"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import glob,os,time; p=glob.glob('/tmp/celerybeat-schedule*'); assert p and time.time()-max(os.path.getmtime(f) for f in p)<660"]
+      interval: 30s
+      timeout: 5s
+      retries: 4
+  frontend:
+    image: knowledgegpt-web:${RELEASE_ID}
+    build:
+      context: ./frontend
+      args: {NEXT_PUBLIC_API_BASE_URL: "https://${SITE_HOST}"}
+    restart: unless-stopped
+    depends_on: {backend: {condition: service_healthy}}
+  proxy:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    depends_on: {frontend: {condition: service_healthy}}
+    environment:
+      SITE_HOST: ${SITE_HOST}
+      S3_BUCKET_NAME: ${S3_BUCKET_NAME}
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./deploy/single-host/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+volumes:
+  postgres_data:
+  redis_data:
+  minio_data:
+  clamav_data:
+  caddy_data:
+  caddy_config:

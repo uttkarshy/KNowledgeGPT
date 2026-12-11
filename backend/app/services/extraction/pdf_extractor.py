@@ -10,11 +10,11 @@ page is handled correctly.
 
 from __future__ import annotations
 
-from contextlib import contextmanager
 import re
 import signal
 import threading
 import time
+from contextlib import contextmanager
 
 import fitz  # PyMuPDF
 from PIL import Image
