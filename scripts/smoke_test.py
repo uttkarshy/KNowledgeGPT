@@ -45,7 +45,8 @@ def create_pdf(scan_only=False):
             assert not page.get_text().strip()
         document.close()
         document = scan
-    result = document.tobytes()
+    # Lossless compression keeps both raster pages below the deployment upload limit.
+    result = document.tobytes(deflate=True, garbage=4) if scan_only else document.tobytes()
     document.close()
     return result
 

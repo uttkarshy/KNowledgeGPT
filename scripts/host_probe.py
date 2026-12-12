@@ -63,9 +63,9 @@ def main():
     a.account("a")
     a.account("b")
     print("PASS two user signups and logins through private TLS proxy")
-    with fitz.open(stream=create_pdf(True), filetype="pdf") as pdf:
+    data = create_pdf(True)
+    with fitz.open(stream=data, filetype="pdf") as pdf:
         assert len(pdf) == 2 and not any(page.get_text().strip() for page in pdf)
-        data = pdf.tobytes(deflate=True, garbage=4)
     assert len(data) < settings.MAX_UPLOAD_SIZE_BYTES
     result = a.request("POST", "/api/documents/upload-url", account="a", expected=201, json={
         "knowledge_base_id": a.ids["kb_a"], "filename": FILENAME,

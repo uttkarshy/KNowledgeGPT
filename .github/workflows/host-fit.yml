@@ -23,14 +23,14 @@ jobs:
       COMPOSE_PROJECT_NAME: kg-audit
       COMPOSE_FILE: compose.single-host.yml:compose.private-s3.yml:deploy/host-check/ci.yml
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - name: Isolate private test network and temporary credentials
         run: |
           uname -m
           if [ "$(uname -m)" = aarch64 ]; then
-            echo "COMPOSE_FILE=$COMPOSE_FILE:compose.arm64.yml" >> "$GITHUB_ENV"
+            export COMPOSE_FILE="$COMPOSE_FILE:compose.arm64.yml"
           fi
           python3 deploy/host-check/fixture.py
           sed -i '1a\    tls internal' deploy/single-host/Caddyfile
@@ -43,6 +43,9 @@ jobs:
       - name: Build all native application images
         run: |
           docker compose config --quiet
+          if [ "$(uname -m)" = aarch64 ]; then
+            docker compose config --images | grep -Fx knowledgegpt-clamav:fixture
+          fi
           extra=
           if [ "$(uname -m)" = aarch64 ]; then extra=clamav; fi
           docker compose build backend frontend $extra
@@ -69,6 +72,7 @@ jobs:
         if: failure()
         run: |
           docker compose ps -a
+          docker compose exec -T objects curl -s -o /dev/null -w 'Unsigned bucket HTTP %{http_code}\n' http://127.0.0.1:8333/kg-stage-fixture/ || true
           docker compose logs --no-color --tail 60 objects minio | grep -Ei 'error|denied|failed|not found|unrecognized|unknown flag|not defined|panic|address in use' | grep -Eiv 'secret|credential|password|token|access.?key|signature' | cut -c1-180 || true
           docker compose logs --no-color --tail 30 clamav | grep -Ei 'error|warning|database|loaded' || true
           docker compose logs --no-color --tail 60 preflight s3-init backend frontend | grep -Eo '([[:alnum:]_.]+Error|[[:alnum:]_.]+Exception|Access Denied|permission denied|Failed to [a-zA-Z ]+)' | sort -u || true

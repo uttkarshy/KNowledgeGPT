@@ -4,8 +4,13 @@ services:
   s3-init: !override
     image: alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2
     depends_on: {preflight: {condition: service_completed_successfully}}
-    volumes: [objects_data:/data]
-    command: ["sh", "-ec", "chown 10001:10001 /data && chmod 700 /data"]
+    volumes:
+      - &store
+        type: volume
+        source: objects_data
+        target: /data
+        volume: {nocopy: true}
+    command: ["sh", "-ec", "mkdir -p /data/filerldb2 && chown 10001:10001 /data /data/filerldb2 && chmod 700 /data /data/filerldb2"]
     network_mode: none
   minio: !override
     image: caddy:2.10-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d
@@ -15,7 +20,7 @@ services:
     volumes: ["./deploy/private-s3/Caddyfile:/etc/caddy/Caddyfile:ro"]
     environment: {XDG_CONFIG_HOME: /tmp, XDG_DATA_HOME: /tmp}
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9333/cluster/status"]
+      test: ["CMD-SHELL", "wget -S -O /dev/null http://127.0.0.1:8333/${S3_BUCKET_NAME:?required}/ 2>&1 | grep -q '403'"]
       interval: 5s
       timeout: 4s
       retries: 36
@@ -33,7 +38,9 @@ services:
       STORAGE_USER: ${STORAGE_USER:?required}
       STORAGE_PASSWORD: ${STORAGE_PASSWORD:?required}
       S3_BUCKET_NAME: ${S3_BUCKET_NAME:?required}
-    volumes: ["objects_data:/data", "./deploy/private-s3/start.sh:/opt/start.sh:ro"]
+    volumes:
+      - *store
+      - ./deploy/private-s3/start.sh:/opt/start.sh:ro
     entrypoint: ["sh", "/opt/start.sh"]
     command: []
   backend:
