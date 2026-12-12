@@ -1,0 +1,65 @@
+name: Native host validation
+on:
+  push:
+    branches: [validation/knowledgegpt-host-fit]
+    paths:
+      - '.github/workflows/host-fit.yml'
+      - 'deploy/host-check/**'
+      - 'deploy/clamav-native/**'
+      - 'compose*.yml'
+      - 'scripts/host_probe.py'
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04-arm, ubuntu-24.04]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    env:
+      COMPOSE_PROJECT_NAME: kg-audit
+      COMPOSE_FILE: compose.single-host.yml:deploy/host-check/ci.yml
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Isolate private test network and temporary credentials
+        run: |
+          uname -m
+          if [ "$(uname -m)" = aarch64 ]; then
+            echo "COMPOSE_FILE=$COMPOSE_FILE:compose.arm64.yml" >> "$GITHUB_ENV"
+          fi
+          python3 deploy/host-check/fixture.py
+          sed -i '1a\    tls internal' deploy/single-host/Caddyfile
+          df -BM /
+      - name: Build all native application images
+        run: |
+          docker compose config --quiet
+          extra=
+          if [ "$(uname -m)" = aarch64 ]; then extra=clamav; fi
+          docker compose build backend frontend minio s3-init $extra
+          df -BM /
+      - name: Measure boot, OCR and restore
+        run: |
+          python3 -u deploy/host-check/measure.py &
+          monitor=$!
+          trap 'kill -INT "$monitor" || true; wait "$monitor" || true; df -BM /; docker system df' EXIT
+          docker compose up -d --no-build --wait --wait-timeout 600
+          docker compose ps
+          docker compose images -q | sort -u | xargs docker image inspect --format '{{.Architecture}} {{.Size}}'
+          docker compose exec -T clamav clamdscan --version
+          docker compose exec -T backend tesseract --list-langs
+          docker compose cp proxy:/data/caddy/pki/authorities/local/root.crt "$RUNNER_TEMP/root.crt"
+          chmod 644 "$RUNNER_TEMP/root.crt"
+          docker compose cp "$RUNNER_TEMP/root.crt" backend:/tmp/ca.crt
+          docker compose exec -T backend python /opt/knowledgegpt-scripts/host_probe.py
+          /usr/bin/python3 deploy/host-check/restore.py
+          docker compose ps
+      - name: Safe failure summary
+        if: failure()
+        run: |
+          docker compose ps -a
+          docker compose logs --no-color --tail 30 clamav | grep -Ei 'error|warning|database|loaded' || true
+          docker compose logs --no-color --tail 60 preflight s3-init backend frontend | grep -Eo '([[:alnum:]_.]+Error|[[:alnum:]_.]+Exception|Access Denied|permission denied|Failed to [a-zA-Z ]+)' | sort -u || true

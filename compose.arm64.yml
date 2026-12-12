@@ -1,0 +1,7 @@
+# Overlay for compose.single-host.yml. No emulated executables.
+services:
+  clamav:
+    image: knowledgegpt-clamav:${RELEASE_ID:?required}
+    build: ./deploy/clamav-native
+    healthcheck:
+      test: ["CMD", "clamdscan", "--ping=1"]

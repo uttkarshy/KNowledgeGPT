@@ -1,0 +1,18 @@
+# Ephemeral GitHub runners only. Never include in a deployment.
+services:
+  mail:
+    image: axllent/mailpit:latest@sha256:e8e223dffcee725fc0e54371980e4c640a8994bcc38426a381f71988ef0749ec
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: "1"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "1"
+  backend:
+    depends_on:
+      mail: {condition: service_started}
+    environment:
+      SMTP_USE_TLS: "false"
+      KG_SYNTHETIC: "true"
+  proxy:
+    ports: !reset []
+    networks:
+      default:
+        aliases: [stage.example.org]
