@@ -1,8 +1,10 @@
-# KnowledgeGPT deployment on one Linux x86-64 server
+# KnowledgeGPT deployment on a single Linux server
 
-The first deployment uses a new database, private MinIO bucket and staging name. The source branch supplies code only. Keep the legacy AWS workflow disabled. Do not point anything at the previous account.
+Start with the [current host assessment, native ARM64 audit, cost and release gates](host-assessment.md). It covers the new private S3 option and the single-server candidate. The AWS-specific steps below remain historical reference only. Keep the AWS deployment workflow disabled. For a fresh approved staging host, select the reviewed storage driver before initialization. Never change the driver on an existing project.
 
-See the [Mumbai estimate and end-of-trial decisions](cost-and-cleanup.md).
+Each fresh staging deployment needs an empty database, private bucket and separate staging name. The source branch supplies code only. Keep the legacy AWS workflow disabled. Do not point anything at the previous account.
+
+See the historical [Mumbai estimate and end-of-trial decisions](cost-and-cleanup.md).
 
 ## Run the acceptance test before AWS
 
