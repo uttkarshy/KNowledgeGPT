@@ -28,7 +28,7 @@ while running:
         names = {row.split()[0]: row.split()[1] for row in result.splitlines()}
     current = working = 0
     for cid in names:
-        group = Path("/sys/fs/cgroup/system.slice") / f"docker-{cid}.scope"
+        group = Path("/sys/fs/cgroup/kgaudit.slice") / f"docker-{cid}.scope"
         if not group.exists():
             group = Path("/sys/fs/cgroup/docker") / cid
         try:

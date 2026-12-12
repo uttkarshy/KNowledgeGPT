@@ -8,6 +8,7 @@ import uuid
 from pathlib import Path
 from types import SimpleNamespace
 
+from botocore.exceptions import ClientError
 import cv2
 import fitz
 import httpx
@@ -55,7 +56,8 @@ def main():
     a.client.close()
     a.client = httpx.Client(base_url=base, verify=tls, timeout=40, trust_env=False)
     for path in ("/health", "/login", "/privacy", "/delete-account"):
-        print("HTTPS", path, a.client.get(path).status_code)
+        assert a.client.get(path).status_code == 200, path
+        print("HTTPS", path, 200)
     assert a.client.get("/login").status_code == 200
     assert a.client.get("/api/admin").status_code == 404
     a.account("a")
@@ -78,6 +80,18 @@ def main():
     assert response.status_code in (200, 204), response.status_code
     saved = get_s3_client(settings).get_object(Bucket=settings.S3_BUCKET_NAME, Key=result["s3_key"])["Body"].read()
     assert saved == data
+    assert httpx.get(f"http://minio:9000/{settings.S3_BUCKET_NAME}/{result['s3_key']}",
+                     trust_env=False).status_code == 403
+    s3 = get_s3_client(settings)
+    for check in (lambda: s3.list_objects_v2(Bucket=settings.S3_BUCKET_NAME),
+                  lambda: s3.get_object(Bucket=settings.S3_BUCKET_NAME, Key="outside/fixture")):
+        try:
+            check()
+        except ClientError as exc:
+            assert exc.response["ResponseMetadata"]["HTTPStatusCode"] == 403, exc.response["Error"]["Code"]
+        else:
+            raise AssertionError("excess storage privileges")
+    print("PASS anonymous read, application bucket listing and outside-prefix read denied")
     estimate = a.request("POST", f"/api/documents/{a.ids['document']}/estimate", account="a")
     assert estimate["estimated_credits"] is not None
     print("PASS unmodified signed HTTPS PUT via Caddy, exact private readback, PDF estimate")

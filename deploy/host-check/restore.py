@@ -23,19 +23,26 @@ def sql(db):
               "SELECT temp_storage_key FROM documents ORDER BY id")
 
 
-def mc(script, data=None):
-    command = """set -eu
-test "$S3_BUCKET_NAME" = kg-stage-fixture
-mc alias set host http://minio:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null
-""" + script
-    return subprocess.check_output(base + ["run", "--no-deps", "-T", "--entrypoint", "sh", "s3-init",
-                                           "-c", command], input=data)
+def transfer(bucket, key, data=None):
+    code = """
+import sys
+from app.core.aws import get_s3_client
+from app.core.config import get_settings
+s3 = get_s3_client(get_settings())
+args = dict(Bucket=sys.argv[1], Key=sys.argv[2])
+if sys.argv[3] == "upload":
+    s3.put_object(**args, Body=sys.stdin.buffer.read())
+else:
+    sys.stdout.buffer.write(s3.get_object(**args)["Body"].read())
+"""
+    return subprocess.check_output(base + ["exec", "-T", "backend", "python", "-c", code,
+                                           bucket, key, "upload" if data else "read"], input=data)
 
 
 source = sql("knowledgegpt")
 key = source.decode().strip()
 assert key.startswith("uploads/") and len(key.splitlines()) == 1 and "'" not in key
-blob = mc(f"mc cat 'host/kg-stage-fixture/{key}'")
+blob = transfer("kg-stage-fixture", key)
 assert blob.startswith(b"%PDF")
 dump = pg("pg_dump", "-U", "knowledgegpt", "-Fc", "knowledgegpt")
 aes = AESGCM(AESGCM.generate_key(bit_length=256))
@@ -53,9 +60,8 @@ def roundtrip(name, payload):
 pg("createdb", "-U", "knowledgegpt", "restored")
 pg("pg_restore", "-U", "knowledgegpt", "--exit-on-error", "-d", "restored", data=roundtrip("db", dump))
 assert sql("restored") == source
-mc("mc mb host/kg-restore-fixture")
-mc(f"mc pipe 'host/kg-restore-fixture/{key}'", data=roundtrip("object", blob))
-restored = mc(f"mc cat 'host/kg-restore-fixture/{key}'")
+transfer("kg-restore-fixture", key, data=roundtrip("object", blob))
+restored = transfer("kg-restore-fixture", key)
 assert hashlib.sha256(restored).digest() == hashlib.sha256(blob).digest()
 print("PASS AES-256-GCM encrypted files restored to fresh DB and bucket, matching reference and SHA-256",
       "dump bytes", len(dump), "object bytes", len(blob))

@@ -16,3 +16,5 @@ services:
     networks:
       default:
         aliases: [stage.example.org]
+  objects:
+    environment: {KG_RESTORE_FIXTURE: "yes"}
