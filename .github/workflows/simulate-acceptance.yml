@@ -10,8 +10,7 @@ on:
       - 'scripts/gemini_acceptance.py'
       - 'scripts/fixture_erase.py'
       - 'scripts/smoke_test.py'
-permissions:
-  contents: read
+permissions: {}
 jobs:
   simulated:
     strategy:
@@ -27,9 +26,16 @@ jobs:
       COMPOSE_PROJECT_NAME: kg-audit
       COMPOSE_FILE: compose.single-host.yml:compose.private-s3.yml:deploy/host-check/ci.yml:deploy/acceptance/relay.yml:deploy/acceptance/sim.yml
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        with:
-          persist-credentials: false
+      - name: Fetch the exact public commit anonymously
+        env:
+          GIT_TERMINAL_PROMPT: "0"
+          GIT_CONFIG_NOSYSTEM: "1"
+          GIT_CONFIG_GLOBAL: /dev/null
+        run: |
+          git init --quiet
+          git -c http.followRedirects=false fetch --quiet --no-tags --no-recurse-submodules --depth=1 https://github.com/uttkarshy/KNowledgeGPT.git "$GITHUB_SHA"
+          test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
       - name: Build SDK rehearsal
         run: bash deploy/host-check/setup.sh
       - name: Start private stack with offline simulator

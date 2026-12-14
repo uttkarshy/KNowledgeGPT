@@ -72,6 +72,7 @@ def main(kind):
     print(f"PASS {kind} PDF indexing through Celery including polling seconds={test.seconds:.2f}")
     print("PASS both answer facts, pages 1 and 2, stored excerpts, chunk IDs, out-of-scope rejection")
     print("PASS cross-user HTTP, chat, vector isolation and persisted normalized embeddings", flush=True)
+    assert input("RESTORE_READY\n") == "restored"
     erase(test, test.key)
 
 
