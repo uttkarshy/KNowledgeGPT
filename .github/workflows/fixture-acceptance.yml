@@ -1,0 +1,38 @@
+name: Isolated synthetic acceptance (no provider)
+on:
+  push:
+    branches: [development/knowledgegpt-gemini-acceptance]
+    paths:
+      - '.github/workflows/fixture-acceptance.yml'
+      - 'deploy/host-check/**'
+      - 'deploy/private-s3/**'
+      - 'deploy/acceptance/**'
+      - 'scripts/*.py'
+      - 'compose.private-s3.yml'
+permissions:
+  contents: read
+jobs:
+  fixture:
+    strategy:
+      fail-fast: false
+      matrix:
+        ram: [3G, 6G]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 32
+    env:
+      RAM: ${{ matrix.ram }}
+      COMPOSE_PROJECT_NAME: kg-audit
+      COMPOSE_FILE: compose.single-host.yml:compose.private-s3.yml:deploy/host-check/ci.yml
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Build without provider access
+        run: bash deploy/host-check/setup.sh
+      - name: Measure startup, TLS, OCR, backup and synthetic deletion
+        run: |
+          bash deploy/host-check/start.sh
+          /usr/bin/python3 -u deploy/host-check/offline.py
+      - name: Report measurements including boot failures
+        if: always()
+        run: bash deploy/host-check/metrics.sh
