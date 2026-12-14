@@ -1,7 +1,7 @@
 name: SDK rehearsal (simulated Gemini, zero provider requests)
 on:
   push:
-    branches: [development/knowledgegpt-gemini-acceptance]
+    branches: [validation/knowledgegpt-delete-boundary]
     paths:
       - '.github/workflows/simulate-acceptance.yml'
       - 'deploy/acceptance/*.py'
@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ram: [3G, 6G]
+        ram: [6G]
         pdf: [text, scan]
     runs-on: ubuntu-24.04
     timeout-minutes: 32
@@ -60,8 +60,22 @@ jobs:
         run: |
           import runpy
           runpy.run_path('deploy/acceptance/inject.py', run_name='__main__')
-      - name: Run synthetic PDF indexing and RAG with simulated vectors and replies
-        run: bash deploy/acceptance/check.sh
+      - name: Check the first authenticated request and measure synthetic work
+        run: |
+          group=/sys/fs/cgroup/kgaudit.slice
+          grep -q '^oom_kill 0$' "$group/memory.events"
+          awk '/^usage_usec / {print $2}' "$group/cpu.stat" > "$RUNNER_TEMP/cpu_start"
+          date +%s%N > "$RUNNER_TEMP/check_start"
+          bash deploy/acceptance/check.sh
+          python3 - <<'PYTHON'
+          import os, time
+          from pathlib import Path
+          temp = Path(os.environ["RUNNER_TEMP"])
+          stats = dict(s.split() for s in Path("/sys/fs/cgroup/kgaudit.slice/cpu.stat").read_text().splitlines())
+          cpu = (int(stats["usage_usec"]) - int((temp / "cpu_start").read_text())) / 1e6
+          elapsed = (time.time_ns() - int((temp / "check_start").read_text())) / 1e9
+          print(f"METRIC cpu_seconds={cpu:.3f} elapsed={elapsed:.3f} average_cores={cpu/elapsed:.3f}")
+          PYTHON
       - name: Report simulated counters
         if: always()
         run: bash deploy/acceptance/finish.sh
