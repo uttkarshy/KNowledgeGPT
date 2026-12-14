@@ -7,7 +7,7 @@ import gate
 
 
 def simulate(key, method, path, raw):
-    gate.require(key == b"offline-fixture-no-provider-secret")
+    gate.require(key == b"offline.fixture-no-provider-secret")
     if method == "GET":
         methods = ["embedContent"] if path.endswith(gate.EMBED) else ["generateContent"]
         return 200, json.dumps({"name": path[4:], "supportedGenerationMethods": methods}).encode()

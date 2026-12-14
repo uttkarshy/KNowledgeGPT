@@ -158,6 +158,11 @@ class SilentServer(http.server.HTTPServer):
         pass
 
 
+def validate_key(key):
+    # Auth keys can contain dots. Reject control, whitespace and header delimiter bytes.
+    require(re.fullmatch(rb"[A-Za-z0-9._~+/=-]{24,1024}", key))
+
+
 def serve(transport):
     os.umask(0o077)
     with socket.socket(socket.AF_UNIX) as listener:
@@ -167,8 +172,8 @@ def serve(transport):
         channel, _ = listener.accept()
         with channel, SilentServer(("0.0.0.0", 8080), Handler) as server:
             channel.settimeout(10)
-            key = channel.makefile("rb").read(257)
-            require(re.fullmatch(rb"[A-Za-z0-9_-]{24,256}", key))
+            key = channel.makefile("rb").read(1025)
+            validate_key(key)
             server.budget = Budget(key, transport, REPORT)
             channel.sendall(b"ok")
             server.serve_forever()
@@ -179,7 +184,7 @@ def inject():
     with socket.socket(socket.AF_UNIX) as channel:
         channel.settimeout(10)
         channel.connect(SOCK)
-        channel.sendall(sys.stdin.buffer.read(257))
+        channel.sendall(sys.stdin.buffer.read(1025))
         channel.shutdown(socket.SHUT_WR)
         require(channel.recv(2) == b"ok")
 

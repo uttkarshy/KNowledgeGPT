@@ -6,12 +6,12 @@ import sys
 
 def inject():
     value = os.environ.pop("KG_RELAY_INPUT", "")
-    if not 24 <= len(value) <= 256:
+    if not 24 <= len(value) <= 1024:
         return 1
     if os.getenv("GITHUB_REPOSITORY") != "uttkarshy/KNowledgeGPT" or os.getenv("RUNNER_DEBUG"):
         return 1
     if os.getenv("GITHUB_EVENT_NAME") == "push":
-        if value != "offline-fixture-no-provider-secret":
+        if value != "offline.fixture-no-provider-secret":
             return 1
     elif (os.getenv("GITHUB_EVENT_NAME") != "workflow_dispatch"
           or os.getenv("GITHUB_REF") != "refs/heads/main"

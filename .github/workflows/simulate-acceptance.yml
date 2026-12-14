@@ -36,14 +36,30 @@ jobs:
           git -c http.followRedirects=false fetch --quiet --no-tags --no-recurse-submodules --depth=1 https://github.com/uttkarshy/KNowledgeGPT.git "$GITHUB_SHA"
           test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
           git checkout --quiet --detach FETCH_HEAD
+      - name: Check guardrails without a provider
+        run: python3 -I -S -B deploy/acceptance/tests/test_gate.py
       - name: Build SDK rehearsal
         run: bash deploy/host-check/setup.sh
       - name: Start private stack with offline simulator
         run: bash deploy/host-check/start.sh
+      - name: Verify both credential handlers and the relay runtime before injection
+        run: |
+          test -z "${RUNNER_DEBUG:-}"
+          sha256sum --check <<'HASHES'
+          21ddc926d996220112401dcfbe48f59df07d62252f38661103ae25bfb1ac39f9  deploy/acceptance/gate.py
+          b43074056595828f4cf4c659567148d4f491a8cf3406941e9f77a23edf0b85c1  deploy/acceptance/inject.py
+          HASHES
+          test "$(docker inspect -f '{{.HostConfig.LogConfig.Type}}' kg-acceptance-gate)" = none
+          test "$(docker inspect -f '{{.Config.User}}' kg-acceptance-gate)" = 65532:65532
+          test "$(docker inspect -f '{{.HostConfig.ReadonlyRootfs}}' kg-acceptance-gate)" = true
+          docker exec kg-acceptance-gate test -S /dev/shm/inject
       - name: Exercise stdin delivery with a fixed non-secret
         env:
-          KG_RELAY_INPUT: offline-fixture-no-provider-secret
-        run: python3 -I -S -B deploy/acceptance/inject.py
+          KG_RELAY_INPUT: offline.fixture-no-provider-secret
+        shell: /usr/bin/python3 -I -S -B {0}
+        run: |
+          import runpy
+          runpy.run_path('deploy/acceptance/inject.py', run_name='__main__')
       - name: Run synthetic PDF indexing and RAG with simulated vectors and replies
         run: bash deploy/acceptance/check.sh
       - name: Report simulated counters

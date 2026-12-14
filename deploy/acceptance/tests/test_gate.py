@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import gate
 from simulator import simulate
 
-FAKE = b"offline-fixture-no-provider-secret"
+FAKE = b"offline.fixture-no-provider-secret"
 CHAT = "/v1/" + gate.CHAT
 EMBED = "/v1/" + gate.EMBED
 BATCH = EMBED + ":batchEmbedContents"
@@ -38,6 +38,13 @@ class Policy(unittest.TestCase):
             for path in (CHAT, EMBED):
                 b.request("GET", path, b"")
         return b
+
+    def test_dotted_input_and_rejection_of_control_characters(self):
+        gate.validate_key(FAKE)
+        gate.validate_key(b"test." + b"x" * 300)
+        for value in (b"", b"short", FAKE + b" ", FAKE + b"\r\n", FAKE + b":", b"x" * 1025):
+            with self.assertRaises(ValueError):
+                gate.validate_key(value)
 
     def test_exact_caps(self):
         b = self.fixture()
