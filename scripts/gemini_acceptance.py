@@ -12,6 +12,8 @@ import traceback
 from pathlib import Path
 from types import SimpleNamespace
 
+import httpx
+
 from smoke_test import Acceptance, QUESTION
 from app.core.config import get_settings
 from app.schemas.llm import EmbeddingRequest
@@ -28,7 +30,7 @@ class Check(Acceptance):
             assert data["upload_url"].startswith("https://stage.example.org/kg-stage-fixture/uploads/")
         if path == "/api/documents/confirm" and kwargs.get("account") == "a":
             self.start = time.monotonic()
-        if path.endswith("/status") and data and data["status"] == "completed":
+        if path.endswith("/status") and kwargs.get("account") == "a" and data.get("status") == "completed":
             self.seconds = time.monotonic() - self.start
         return data
 
@@ -59,6 +61,10 @@ def main(kind):
     test = Check(SimpleNamespace(base_url="http://127.0.0.1:8000", scan_only=kind == "scan",
                                  processing_timeout=240, pdf_output=None, services_only=False,
                                  verify_database=True, s3_transport_url=None))
+    # Polling cadence coincides with Gunicorn's idle keep-alive timeout. No POST retries.
+    test.client.close()
+    test.client = httpx.Client(base_url=test.args.base_url, trust_env=False, timeout=30,
+                               limits=httpx.Limits(max_keepalive_connections=0))
     test.upload_tls = ssl.create_default_context(cafile="/tmp/ca.crt")
     # Do not emit smoke_test's own provider labels, IDs, document details or exception text.
     with contextlib.redirect_stdout(io.StringIO()):
