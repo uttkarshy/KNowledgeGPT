@@ -83,7 +83,9 @@ def erase(a, key):
         raise AssertionError("fixture object remains")
     print("PASS owner deletion and missing private object", flush=True)
     a.request("DELETE", account, account="b", expected=204)
-    wait_until_gone(a, "/api/auth/me", 401)
+    # The first request after the 204 must reject the existing access token.
+    a.request("GET", "/api/auth/me", account="a", expected=401)
+    print("PASS post-delete status 401 checks 1", flush=True)
     assert a.request("GET", "/api/auth/me", account="b")["id"] == a.ids["user_b"]
     asyncio.run(inspect_rows(a.ids, False))
     print("PASS admin account deletion, cascades, session invalidation and surviving second user", flush=True)
