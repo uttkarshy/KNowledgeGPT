@@ -1,0 +1,10 @@
+# Offline CI only. Never checked out as a runtime override by the manual workflow.
+services:
+  gate:
+    networks: !override [relay]
+    volumes:
+      - ./deploy/acceptance/simulator.py:/simulator.py:ro
+    entrypoint: ["python", "-I", "-S", "-B", "/simulator.py"]
+networks:
+  relay:
+    internal: true

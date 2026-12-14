@@ -190,7 +190,7 @@ class Acceptance:
             # No presigned URL is ever printed. Browser PUT is checked separately.
             headers['Host'] = public.netloc
             url = urlunsplit((internal.scheme, internal.netloc, public.path, public.query, ''))
-        with httpx.Client(timeout=30, trust_env=False) as storage:
+        with httpx.Client(timeout=30, trust_env=False, verify=getattr(self, 'upload_tls', True)) as storage:
             response = storage.put(url, content=content, headers=headers)
             assert response.status_code in (200, 204), f'S3 PUT HTTP {response.status_code}'
             # HEAD through the same internal storage client proves actual persistence before enqueue.

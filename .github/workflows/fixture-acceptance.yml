@@ -6,8 +6,9 @@ on:
       - '.github/workflows/fixture-acceptance.yml'
       - 'deploy/host-check/**'
       - 'deploy/private-s3/**'
-      - 'deploy/acceptance/**'
-      - 'scripts/*.py'
+      - 'scripts/fixture_erase.py'
+      - 'scripts/host_probe.py'
+      - 'scripts/smoke_test.py'
       - 'compose.private-s3.yml'
 permissions:
   contents: read

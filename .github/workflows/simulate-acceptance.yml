@@ -1,0 +1,48 @@
+name: SDK rehearsal (simulated Gemini, zero provider requests)
+on:
+  push:
+    branches: [development/knowledgegpt-gemini-acceptance]
+    paths:
+      - '.github/workflows/simulate-acceptance.yml'
+      - 'deploy/acceptance/*.py'
+      - 'deploy/acceptance/*.yml'
+      - 'deploy/acceptance/*.sh'
+      - 'scripts/gemini_acceptance.py'
+      - 'scripts/fixture_erase.py'
+      - 'scripts/smoke_test.py'
+permissions:
+  contents: read
+jobs:
+  simulated:
+    strategy:
+      fail-fast: false
+      matrix:
+        ram: [3G, 6G]
+        pdf: [text, scan]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 32
+    env:
+      RAM: ${{ matrix.ram }}
+      PDF: ${{ matrix.pdf }}
+      COMPOSE_PROJECT_NAME: kg-audit
+      COMPOSE_FILE: compose.single-host.yml:compose.private-s3.yml:deploy/host-check/ci.yml:deploy/acceptance/relay.yml:deploy/acceptance/sim.yml
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Build SDK rehearsal
+        run: bash deploy/host-check/setup.sh
+      - name: Start private stack with offline simulator
+        run: bash deploy/host-check/start.sh
+      - name: Exercise stdin delivery with a fixed non-secret
+        env:
+          KG_RELAY_INPUT: offline-fixture-no-provider-secret
+        run: python3 -I -S -B deploy/acceptance/inject.py
+      - name: Run synthetic PDF indexing and RAG with simulated vectors and replies
+        run: bash deploy/acceptance/check.sh
+      - name: Report simulated counters
+        if: always()
+        run: bash deploy/acceptance/finish.sh
+      - name: Report measurements
+        if: always()
+        run: bash deploy/host-check/metrics.sh

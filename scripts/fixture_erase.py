@@ -3,6 +3,7 @@ import asyncio
 import os
 import re
 import uuid
+import time
 from urllib.parse import urlparse
 
 import httpx
@@ -20,8 +21,10 @@ async def inspect_rows(ids, seed_admin):
     try:
         async with engine.begin() as db:
             users = (await db.execute(text("SELECT id, email, role FROM users FOR UPDATE"))).all()
-            assert {u.id for u in users} == {params["user_b"], params["user_a"]} if seed_admin else (
-                len(users) == 1 and users[0].id == params["user_b"])
+            expected = {params["user_b"]}
+            if seed_admin:
+                expected.add(params["user_a"])
+            assert {u.id for u in users} == expected
             assert all(re.fullmatch(r"golden-[a-f0-9]{16}@example\.com", u.email) for u in users)
             if seed_admin:
                 assert all(u.role == "user" for u in users)
@@ -30,11 +33,29 @@ async def inspect_rows(ids, seed_admin):
             else:
                 for table in ("documents", "document_chunks", "chat_citations"):
                     assert await db.scalar(text(f"SELECT count(*) FROM {table}")) == 0
+                for table in ("api_usage_logs", "refresh_tokens", "credit_purchases"):
+                    assert await db.scalar(text(f"SELECT count(*) FROM {table} WHERE user_id=:user_a"), params) == 0
                 for table in ("knowledge_bases", "chat_sessions"):
                     assert await db.scalar(text(f"SELECT count(*) FROM {table} WHERE owner_id=:user_a"), params) == 0
                 assert await db.scalar(text("SELECT count(*) FROM chat_messages WHERE session_id=:session_a"), params) == 0
     finally:
         await engine.dispose()
+
+
+def wait_until_gone(a, path, expected):
+    # FastAPI finalizes the session after sending HTTP 204. Bound visibility to two seconds.
+    started = time.monotonic()
+    attempts = 0
+    while True:
+        attempts += 1
+        result = a.client.get(path, headers={"Authorization": "Bearer " + a.tokens["a"]})
+        if result.status_code == expected:
+            print("PASS post-delete status", expected, "checks", attempts, flush=True)
+            return
+        if result.status_code != 200 or time.monotonic() - started >= 2:
+            print("FAIL fixture expected", expected, "saw", result.status_code, flush=True)
+            raise AssertionError()
+        time.sleep(0.1)
 
 
 def erase(a, key):
@@ -53,7 +74,7 @@ def erase(a, key):
     print("PASS foreign document and non-admin user deletion denied", flush=True)
     asyncio.run(inspect_rows(a.ids, True))
     a.request("DELETE", document, account="a", expected=204)
-    a.request("GET", document + "/status", account="a", expected=404)
+    wait_until_gone(a, document + "/status", 404)
     try:
         get_s3_client(s).head_object(Bucket=s.S3_BUCKET_NAME, Key=key)
     except ClientError as exc:
@@ -62,7 +83,7 @@ def erase(a, key):
         raise AssertionError("fixture object remains")
     print("PASS owner deletion and missing private object", flush=True)
     a.request("DELETE", account, account="b", expected=204)
-    a.request("GET", "/api/auth/me", account="a", expected=401)
+    wait_until_gone(a, "/api/auth/me", 401)
     assert a.request("GET", "/api/auth/me", account="b")["id"] == a.ids["user_b"]
     asyncio.run(inspect_rows(a.ids, False))
     print("PASS admin account deletion, cascades, session invalidation and surviving second user", flush=True)

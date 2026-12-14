@@ -4,6 +4,7 @@ import os
 import re
 import ssl
 import time
+import traceback
 import uuid
 from pathlib import Path
 from types import SimpleNamespace
@@ -135,5 +136,9 @@ if __name__ == "__main__":
     try:
         main()
     except Exception as exc:
-        print("FAIL fixture", type(exc).__name__, "line", exc.__traceback__.tb_next.tb_lineno)
+        print("FAIL fixture", type(exc).__name__)
+        for frame in traceback.extract_tb(exc.__traceback__):
+            name = Path(frame.filename).name
+            if name in ("host_probe.py", "fixture_erase.py", "smoke_test.py"):
+                print("FAIL fixture location", name, frame.lineno)
         raise SystemExit(1) from None
