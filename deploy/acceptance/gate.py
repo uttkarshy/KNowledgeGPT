@@ -21,6 +21,7 @@ ROUTES = {
 LIMIT = {"models": 2, "embed": 8, "stream": 2}
 SOCK = "/dev/shm/inject"
 REPORT = Path("/dev/shm/counts")
+EVENTS = Path("/run/kg-memory.events")
 MAX_RESPONSE = 512 * 1024
 
 
@@ -78,6 +79,13 @@ def upstream(key, method, path, raw):
         conn.close()
 
 
+def memory_check():
+    # A read-only view of the entire stack, including events in sibling containers.
+    data = EVENTS.read_text()
+    events = dict(line.split() for line in data.splitlines())
+    require(all(events[key] == "0" for key in ("oom", "oom_kill", "oom_group_kill")))
+
+
 class Budget:
     def __init__(self, key, transport, report):
         self.key = key
@@ -105,6 +113,7 @@ class Budget:
             require(kind != "models" or path not in self.seen)
             n = validate(kind, raw)
             require(self.items + n <= 12)
+            memory_check()
             self.items += n
             self.counts[kind] += 1
             self.last = 0
@@ -173,6 +182,7 @@ def serve(transport):
         with channel, SilentServer(("0.0.0.0", 8080), Handler) as server:
             channel.settimeout(10)
             key = channel.makefile("rb").read(1025)
+            memory_check()
             validate_key(key)
             server.budget = Budget(key, transport, REPORT)
             channel.sendall(b"ok")
@@ -181,6 +191,7 @@ def serve(transport):
 
 def inject():
     # The key is never an argument, a file, or a Docker environment variable.
+    memory_check()
     with socket.socket(socket.AF_UNIX) as channel:
         channel.settimeout(10)
         channel.connect(SOCK)

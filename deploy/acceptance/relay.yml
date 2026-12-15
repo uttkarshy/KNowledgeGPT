@@ -22,6 +22,11 @@ services:
     networks: [relay]
     volumes:
       - ./deploy/acceptance/gate.py:/gate.py:ro
+      - type: bind
+        source: /sys/fs/cgroup/kgaudit.slice/memory.events
+        target: /run/kg-memory.events
+        read_only: true
+        bind: {create_host_path: false}
     entrypoint: ["python", "-I", "-S", "-B", "/gate.py", "serve"]
     logging: {driver: none}
     restart: "no"

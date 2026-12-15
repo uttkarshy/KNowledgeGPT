@@ -28,6 +28,26 @@ class Policy(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.path = Path(folder.name) / "report"
         self.calls = []
+        self.events = "oom 0\noom_kill 0\noom_group_kill 0\n"
+        self.file = self.path.with_name("memory.events")
+        self.file.write_text(self.events)
+        events = patch.object(gate, "EVENTS", self.file)
+        events.start()
+        self.addCleanup(events.stop)
+
+    def test_memory_failure_stops_before_another_attempt(self):
+        for data in ("oom 1", "oom_kill 1", "oom_group_kill 1", "missing", ""):
+            with self.subTest(event=data):
+                budget = self.fixture()
+                before = len(self.calls)
+                self.file.write_text(self.events.replace(data[:-1] + "0", data) if " " in data else data)
+                with self.assertRaises((ValueError, KeyError)):
+                    budget.request("POST", GENERATE, json.dumps(STREAM).encode())
+                self.file.write_text(self.events)
+                with self.assertRaises(ValueError):
+                    budget.request("POST", GENERATE, json.dumps(STREAM).encode())
+                self.assertTrue(budget.failed)
+                self.assertEqual(len(self.calls), before)
 
     def fixture(self, auth=True):
         def mocked(*args):

@@ -13,5 +13,7 @@ echo "METRIC limit_bytes=$(cat memory.max) peak_bytes=$(cat memory.peak) swap_ma
 cat memory.events
 test "$(cat memory.swap.max)" = 0
 test "$(cat memory.max)" = "$(( ${RAM%G} * 1024 * 1024 * 1024 ))"
-grep -q '^oom_kill 0$' memory.events
+for event in oom oom_kill oom_group_kill; do
+  grep -qx "$event 0" memory.events
+done
 grep -q '^METRIC sampled' "$RUNNER_TEMP/samples"
