@@ -1,7 +1,7 @@
 name: SDK rehearsal (simulated Gemini, zero provider requests)
 on:
   push:
-    branches: [development/knowledgegpt-gemini-acceptance]
+    branches: [development/knowledgegpt-gemini-acceptance, development/knowledgegpt-acceptance-guards]
     paths:
       - '.github/workflows/simulate-acceptance.yml'
       - 'deploy/acceptance/*.py'
@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ram: [3G, 6G]
+        ram: ${{ fromJSON(github.ref == 'refs/heads/development/knowledgegpt-acceptance-guards' && '["6G"]' || '["3G","6G"]') }}
         pdf: [text, scan]
     runs-on: ubuntu-24.04
     timeout-minutes: 32
@@ -37,7 +37,9 @@ jobs:
           test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
           git checkout --quiet --detach FETCH_HEAD
       - name: Check guardrails without a provider
-        run: python3 -I -S -B deploy/acceptance/tests/test_gate.py
+        run: |
+          python3 -I -S -B deploy/acceptance/tests/test_gate.py
+          python3 -I -S -B deploy/acceptance/tests/test_watch.py
       - name: Build SDK rehearsal
         run: bash deploy/host-check/setup.sh
       - name: Start private stack with offline simulator
@@ -46,13 +48,15 @@ jobs:
         run: |
           test -z "${RUNNER_DEBUG:-}"
           sha256sum --check <<'HASHES'
-          21ddc926d996220112401dcfbe48f59df07d62252f38661103ae25bfb1ac39f9  deploy/acceptance/gate.py
+          fe67a96bfa855514a681b6cacf9f3a227d7ca28d902b205df0f2b1607aae755b  deploy/acceptance/gate.py
           b43074056595828f4cf4c659567148d4f491a8cf3406941e9f77a23edf0b85c1  deploy/acceptance/inject.py
           HASHES
           test "$(docker inspect -f '{{.HostConfig.LogConfig.Type}}' kg-acceptance-gate)" = none
           test "$(docker inspect -f '{{.Config.User}}' kg-acceptance-gate)" = 65532:65532
           test "$(docker inspect -f '{{.HostConfig.ReadonlyRootfs}}' kg-acceptance-gate)" = true
           docker exec kg-acceptance-gate test -S /dev/shm/inject
+          docker exec kg-acceptance-gate test -r /run/kg-memory.events
+          /usr/bin/python3 -I -S -B deploy/acceptance/watch.py preflight
       - name: Exercise stdin delivery with a fixed non-secret
         env:
           KG_RELAY_INPUT: offline.fixture-no-provider-secret

@@ -3,6 +3,14 @@
 This branch starts at `4403d4a78c9a325c185640f01afef2570be40249`. The manual workflow pins the reviewed implementation by full commit ID. Keep that commit reachable. These test fixtures use disposable GitHub-hosted Linux runners and synthetic data exclusively. Never point any fixture at an existing deployment, volume or bucket.
 See [the measured results](results.md) for the completed zero-provider runs.
 
+## Review candidate
+
+This development branch is for review only. The registration PR stays unchanged until separately reviewed. Only the anonymous simulated workflow runs on a push here. Its two 6 GiB jobs contain a fixed fixture, use an internal relay network and have no environment or provider secret.
+
+The candidate manual workflow pins the implementation including immediate account revocation. It checks the public repository and the exact owner reviewer before requesting the environment and again before each transfer. Only the main branch may deploy, with no tag rules and no administrator bypass. Do not approve if the SHA, workflow, reviewer or project has changed. Verify empty repository secrets independently to exclude a fallback. Public policy reads cannot inspect that inventory or determine the provider billing tier.
+
+The relay checks a read-only cgroup memory event file before accepting input and before every upstream attempt. The host checks the memory limit, disabled swap and OOM counters at startup and during the test. Missing telemetry, an OOM or a nonzero test exit fails the job. CPU usage covers the indexing, question, restore and deletion check, excluding image builds. An in-flight request may have reached Google when a failure was detected. Treat unavailable counts as unknown and stop.
+
 ## Registration and approval
 
 1. Before changing the default branch, obtain explicit permission. Check [the AWS workflow](https://github.com/uttkarshy/KNowledgeGPT/actions/workflows/deploy.yml) on the actual default branch, independently of this branch. Its push trigger can start a deployment. With owner approval, use the workflow menu to disable it and verify its state is disabled_manually. Leave it disabled.
