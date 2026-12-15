@@ -3,8 +3,8 @@ from __future__ import annotations
 import uuid
 
 from sqlalchemy import select
-from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.models.chat import ChatMessage, ChatSession
 from app.models.knowledge_base import KnowledgeBase
@@ -49,7 +49,7 @@ async def get_owned_session(db: AsyncSession, *, session_id: uuid.UUID, owner_id
 async def list_sessions(
     db: AsyncSession, *, owner_id: uuid.UUID, knowledge_base_id: uuid.UUID | None = None
 ) -> list[ChatSession]:
-    stmt = select(ChatSession).where(ChatSession.owner_id == owner_id, ChatSession.is_archived == False)  # noqa: E712
+    stmt = select(ChatSession).where(ChatSession.owner_id == owner_id, ChatSession.is_archived == False)
     if knowledge_base_id:
         stmt = stmt.where(ChatSession.knowledge_base_id == knowledge_base_id)
     stmt = stmt.order_by(ChatSession.is_pinned.desc(), ChatSession.updated_at.desc())

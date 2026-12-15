@@ -18,9 +18,8 @@ from __future__ import annotations
 import hashlib
 import secrets
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from enum import Enum
-from typing import Optional
 
 from jose import JWTError, jwt
 from passlib.context import CryptContext
@@ -64,7 +63,7 @@ class InvalidTokenError(Exception):
 
 
 def create_access_token(*, user_id: uuid.UUID, role: str, settings: Settings) -> str:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     expire = now + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
     payload = {
         "sub": str(user_id),
@@ -84,7 +83,7 @@ def decode_access_token(token: str, settings: Settings) -> TokenPayload:
     if settings.JWT_SECRET_KEY_PREVIOUS:
         secrets_to_try.append(settings.JWT_SECRET_KEY_PREVIOUS)
 
-    last_error: Optional[Exception] = None
+    last_error: Exception | None = None
     for secret in secrets_to_try:
         try:
             raw = jwt.decode(token, secret, algorithms=[settings.JWT_ALGORITHM])

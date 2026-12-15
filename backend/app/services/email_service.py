@@ -13,9 +13,9 @@ of sent, so the rest of the auth flow can be exercised without a mail server.
 from __future__ import annotations
 
 import logging
+from email.message import EmailMessage
 
 import aiosmtplib
-from email.message import EmailMessage
 
 from app.core.config import Settings
 

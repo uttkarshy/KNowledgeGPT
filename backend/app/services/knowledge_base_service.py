@@ -8,7 +8,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.chat import ChatSession
 from app.models.document import Document
 from app.models.knowledge_base import KnowledgeBase
-from app.schemas.knowledge_base import CreateKnowledgeBaseRequest, KnowledgeBaseStats, UpdateKnowledgeBaseRequest
+from app.schemas.knowledge_base import (
+    CreateKnowledgeBaseRequest,
+    KnowledgeBaseStats,
+    UpdateKnowledgeBaseRequest,
+)
 
 
 class KnowledgeBaseServiceError(Exception):
@@ -49,7 +53,7 @@ async def list_knowledge_bases(
 ) -> list[KnowledgeBase]:
     stmt = select(KnowledgeBase).where(KnowledgeBase.owner_id == owner_id)
     if not include_archived:
-        stmt = stmt.where(KnowledgeBase.is_archived == False)  # noqa: E712
+        stmt = stmt.where(KnowledgeBase.is_archived == False)
     if search:
         stmt = stmt.where(KnowledgeBase.name.ilike(f"%{search}%"))
     stmt = stmt.order_by(KnowledgeBase.updated_at.desc())

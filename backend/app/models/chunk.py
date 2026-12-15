@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import uuid
-from typing import Optional
 
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import ForeignKey, Integer, String, Text
@@ -45,8 +44,8 @@ class DocumentChunk(Base, UUIDPKMixin, TimestampMixin):
     )
 
     chunk_index: Mapped[int] = mapped_column(Integer, nullable=False)  # order within document
-    page_number: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
-    section: Mapped[Optional[str]] = mapped_column(String(512), nullable=True)  # nearest heading/section title
+    page_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    section: Mapped[str | None] = mapped_column(String(512), nullable=True)  # nearest heading/section title
 
     content: Mapped[str] = mapped_column(Text, nullable=False)
     token_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
@@ -56,4 +55,4 @@ class DocumentChunk(Base, UUIDPKMixin, TimestampMixin):
 
     checksum: Mapped[str] = mapped_column(String(64), nullable=False)  # sha256 of chunk content, for dedupe
 
-    document: Mapped["Document"] = relationship(back_populates="chunks")  # noqa: F821
+    document: Mapped[Document] = relationship(back_populates="chunks")  # noqa: F821

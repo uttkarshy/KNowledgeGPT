@@ -16,12 +16,11 @@ No changes anywhere else.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from functools import lru_cache
-from typing import Callable
 
 from app.core.config import LLMProviderName, Settings, get_settings
 from app.services.llm.base import LLMProvider
-from app.services.llm.openai_provider import OpenAIProvider
 
 # Providers below are architectural placeholders: the interface, registry,
 # and config wiring are real and final; the implementations raise until a
@@ -35,6 +34,7 @@ from app.services.llm.future_providers import (
     LocalVLLMProvider,
     NvidiaNIMProvider,
 )
+from app.services.llm.openai_provider import OpenAIProvider
 
 PROVIDER_REGISTRY: dict[LLMProviderName, Callable[[Settings], LLMProvider]] = {
     LLMProviderName.OPENAI: OpenAIProvider,

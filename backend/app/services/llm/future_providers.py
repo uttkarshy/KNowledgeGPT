@@ -22,7 +22,7 @@ config.py.
 
 from __future__ import annotations
 
-from typing import AsyncIterator
+from collections.abc import AsyncIterator
 
 from app.core.config import Settings
 from app.schemas.llm import (

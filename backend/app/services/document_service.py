@@ -1,12 +1,16 @@
 from __future__ import annotations
 
 import uuid
-from typing import Optional
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.aws import S3Error, build_upload_key, generate_presigned_put_url, head_object_size
+from app.core.aws import (
+    S3Error,
+    build_upload_key,
+    generate_presigned_put_url,
+    head_object_size,
+)
 from app.core.config import Settings
 from app.models.document import Document
 from app.models.enums import DocumentStatus, FileType
@@ -142,7 +146,7 @@ async def confirm_upload_and_enqueue(
 
 
 async def list_documents(
-    db: AsyncSession, *, owner_id: uuid.UUID, knowledge_base_id: Optional[uuid.UUID] = None
+    db: AsyncSession, *, owner_id: uuid.UUID, knowledge_base_id: uuid.UUID | None = None
 ) -> list[Document]:
     stmt = select(Document).where(Document.owner_id == owner_id)
     if knowledge_base_id:

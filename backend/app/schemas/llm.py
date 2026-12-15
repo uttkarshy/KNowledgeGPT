@@ -9,7 +9,7 @@ import a provider-specific type.
 from __future__ import annotations
 
 from enum import Enum
-from typing import Any, Optional
+from typing import Any
 
 from pydantic import BaseModel, Field
 
@@ -29,8 +29,8 @@ class Citation(BaseModel):
     document_id: str
     document_name: str
     chunk_id: str
-    page_number: Optional[int] = None
-    section: Optional[str] = None
+    page_number: int | None = None
+    section: str | None = None
     similarity_score: float
     excerpt: str
 
@@ -45,9 +45,9 @@ class LLMCompletionRequest(BaseModel):
     """Provider-agnostic request. Providers translate this into their own wire format."""
 
     messages: list[ChatMessage]
-    model: Optional[str] = None          # falls back to settings.LLM_CHAT_MODEL
-    temperature: Optional[float] = None
-    max_output_tokens: Optional[int] = None
+    model: str | None = None          # falls back to settings.LLM_CHAT_MODEL
+    temperature: float | None = None
+    max_output_tokens: int | None = None
     stream: bool = False
     # Free-form provider-specific extras (e.g. reasoning effort, tool defs).
     # Kept generic on purpose so new providers can accept new knobs without
@@ -71,13 +71,13 @@ class LLMStreamChunk(BaseModel):
     delta: str = ""
     reasoning_delta: str = ""  # populated only by providers/models that expose a reasoning trace (e.g. gpt-oss via NIM)
     done: bool = False
-    finish_reason: Optional[str] = None
-    usage: Optional[LLMUsage] = None
+    finish_reason: str | None = None
+    usage: LLMUsage | None = None
 
 
 class EmbeddingRequest(BaseModel):
     texts: list[str]
-    model: Optional[str] = None
+    model: str | None = None
 
 
 class EmbeddingResult(BaseModel):

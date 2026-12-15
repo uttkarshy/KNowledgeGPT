@@ -20,7 +20,8 @@ on app.services.llm.base.LLMProvider and app.schemas.llm.*.
 from __future__ import annotations
 
 import logging
-from typing import Any, AsyncIterator
+from collections.abc import AsyncIterator
+from typing import Any
 
 from openai import (
     APIConnectionError,
@@ -128,7 +129,7 @@ class OpenAIProvider(LLMProvider):
             raise LLMProviderError(f"OpenAI authentication failed: {e}") from e
         except RateLimitError as e:
             raise LLMRateLimitError(f"OpenAI rate limit exceeded: {e}") from e
-        except (APITimeoutError,) as e:
+        except APITimeoutError as e:
             raise LLMTimeoutError(f"OpenAI request timed out: {e}") from e
         except BadRequestError as e:
             raise LLMInvalidRequestError(f"OpenAI rejected request: {e}") from e

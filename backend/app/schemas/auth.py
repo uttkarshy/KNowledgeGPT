@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import re
 import uuid
-from typing import Optional
 
 from pydantic import BaseModel, EmailStr, Field, field_validator
 
@@ -26,7 +25,7 @@ def _validate_password_strength(password: str) -> str:
 class RegisterRequest(BaseModel):
     email: EmailStr
     password: str
-    full_name: Optional[str] = Field(default=None, max_length=255)
+    full_name: str | None = Field(default=None, max_length=255)
 
     @field_validator("password")
     @classmethod
@@ -53,7 +52,7 @@ class TokenResponse(BaseModel):
 class UserPublic(BaseModel):
     id: uuid.UUID
     email: EmailStr
-    full_name: Optional[str] = None
+    full_name: str | None = None
     role: str
     is_verified: bool
 
@@ -80,4 +79,4 @@ class VerifyEmailRequest(BaseModel):
 
 class GoogleAuthCallbackRequest(BaseModel):
     code: str
-    state: Optional[str] = None
+    state: str | None = None

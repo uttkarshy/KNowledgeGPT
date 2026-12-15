@@ -6,6 +6,7 @@ import pytest
 from app.core.config import get_settings
 from app.models.chat import ChatSession
 from app.schemas.llm import EmbeddingResult, LLMStreamChunk, LLMUsage
+from app.services.llm.base import LLMProviderError
 from app.services.rag import engine as engine_module
 from app.services.rag.retrieval import RetrievedChunk
 
@@ -105,3 +106,38 @@ async def test_successful_answer_streams_and_generates_accurate_citations():
     assert done_events[0].citations[0]["document_name"] == "Q3 Report.pdf"
     assert done_events[0].citations[0]["page_number"] == 4
     assert done_events[0].citations[0]["similarity_score"] == 0.89
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("stage", ["embed", "stream"])
+async def test_provider_errors_do_not_return_provider_details(stage):
+    diagnostic = "synthetic private diagnostic"
+
+    class FailingProvider:
+        async def embed(self, request):
+            if stage == "embed":
+                raise LLMProviderError(diagnostic)
+            return EmbeddingResult(embeddings=[[0.1] * 4], model="fake", dimensions=4, usage=LLMUsage())
+
+        async def stream(self, request):
+            raise LLMProviderError(diagnostic)
+            yield  # pragma: no cover
+
+    async def search(db, **kwargs):
+        return [RetrievedChunk(
+            chunk_id=uuid.uuid4(), document_id=uuid.uuid4(), document_name="Test.pdf",
+            content="Synthetic test content.", page_number=1, section="Test", similarity=0.92,
+        )]
+
+    session = ChatSession(id=uuid.uuid4(), owner_id=uuid.uuid4(), knowledge_base_id=uuid.uuid4(), title="Test")
+    with patch.object(engine_module, "_fetch_recent_history", _no_history), \
+         patch.object(engine_module, "similarity_search", search):
+        events = [
+            e async for e in engine_module.answer_question(
+                _FakeSession(), settings=get_settings(), provider=FailingProvider(),
+                session=session, question="Test?",
+            )
+        ]
+    assert len(events) == 1
+    assert events[0].type == "error"
+    assert events[0].error and diagnostic not in events[0].error

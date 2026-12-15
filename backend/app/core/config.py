@@ -14,7 +14,6 @@ No application code changes are required.
 
 from enum import Enum
 from functools import lru_cache
-from typing import Optional
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -61,7 +60,7 @@ class Settings(BaseSettings):
         "JWT_SECRET_KEY_PREVIOUS to allow zero-downtime rotation (both are "
         "accepted for verification during rollover; only the current one signs).",
     )
-    JWT_SECRET_KEY_PREVIOUS: Optional[str] = None
+    JWT_SECRET_KEY_PREVIOUS: str | None = None
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 15
     REFRESH_TOKEN_EXPIRE_DAYS: int = 30
@@ -71,8 +70,8 @@ class Settings(BaseSettings):
     # ---------------------------------------------------------------
     # Google OAuth
     # ---------------------------------------------------------------
-    GOOGLE_CLIENT_ID: Optional[str] = None
-    GOOGLE_CLIENT_SECRET: Optional[str] = None
+    GOOGLE_CLIENT_ID: str | None = None
+    GOOGLE_CLIENT_SECRET: str | None = None
     GOOGLE_REDIRECT_URI: str = "http://localhost:8000/api/auth/google/callback"
 
     # ---------------------------------------------------------------
@@ -80,10 +79,10 @@ class Settings(BaseSettings):
     # ---------------------------------------------------------------
     FRONTEND_BASE_URL: str = "http://localhost:3000"
     EMAIL_FROM: str = "noreply@knowledgegpt.example.com"
-    SMTP_HOST: Optional[str] = None
+    SMTP_HOST: str | None = None
     SMTP_PORT: int = 587
-    SMTP_USER: Optional[str] = None
-    SMTP_PASSWORD: Optional[str] = None
+    SMTP_USER: str | None = None
+    SMTP_PASSWORD: str | None = None
     SMTP_USE_TLS: bool = True
 
     # ---------------------------------------------------------------
@@ -103,9 +102,9 @@ class Settings(BaseSettings):
     S3_PRESIGNED_URL_EXPIRE_SECONDS: int = 900  # 15 minutes to complete the PUT
     # Populated automatically by the AWS SDK's default credential chain
     # (IAM role in production; env vars / ~/.aws/credentials in dev).
-    AWS_ACCESS_KEY_ID: Optional[str] = None
-    AWS_SECRET_ACCESS_KEY: Optional[str] = None
-    AWS_S3_ENDPOINT_URL: Optional[str] = None  # for LocalStack / MinIO in dev
+    AWS_ACCESS_KEY_ID: str | None = None
+    AWS_SECRET_ACCESS_KEY: str | None = None
+    AWS_S3_ENDPOINT_URL: str | None = None  # for LocalStack / MinIO in dev
 
     # ---------------------------------------------------------------
     # Upload validation
@@ -129,8 +128,8 @@ class Settings(BaseSettings):
     # ---------------------------------------------------------------
     # Celery / background workers
     # ---------------------------------------------------------------
-    CELERY_BROKER_URL: Optional[str] = None    # falls back to REDIS_URL if unset
-    CELERY_RESULT_BACKEND: Optional[str] = None  # falls back to REDIS_URL if unset
+    CELERY_BROKER_URL: str | None = None    # falls back to REDIS_URL if unset
+    CELERY_RESULT_BACKEND: str | None = None  # falls back to REDIS_URL if unset
     CELERY_TASK_MAX_RETRIES: int = 3
     CELERY_TASK_RETRY_BACKOFF_SECONDS: int = 30
 
@@ -160,8 +159,8 @@ class Settings(BaseSettings):
     LLM_PROVIDER: LLMProviderName = LLMProviderName.OPENAI
 
     # OpenAI settings
-    OPENAI_API_KEY: Optional[str] = None
-    OPENAI_BASE_URL: Optional[str] = None  # allows Azure/OpenAI-compatible proxies
+    OPENAI_API_KEY: str | None = None
+    OPENAI_BASE_URL: str | None = None  # allows Azure/OpenAI-compatible proxies
 
     # Model names are pure config — never referenced as literals elsewhere.
     LLM_CHAT_MODEL: str = Field(
@@ -191,8 +190,8 @@ class Settings(BaseSettings):
     )
 
     # Future local-inference endpoints (used once those providers are implemented)
-    LOCAL_LLM_BASE_URL: Optional[str] = None
-    LOCAL_LLM_API_KEY: Optional[str] = None
+    LOCAL_LLM_BASE_URL: str | None = None
+    LOCAL_LLM_API_KEY: str | None = None
 
     @field_validator("LLM_PROVIDER", mode="before")
     @classmethod

@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import hashlib
 from dataclasses import dataclass
-from typing import Optional
 
 import filetype
 
@@ -89,7 +88,7 @@ def validate_size(size_bytes: int, settings: Settings) -> None:
         )
 
 
-def validate_magic_bytes(file_path: str, declared_extension: str) -> Optional[str]:
+def validate_magic_bytes(file_path: str, declared_extension: str) -> str | None:
     """Returns the sniffed extension, or None if the format isn't
     magic-byte-detectable (plain text formats). Raises if a sniffable
     format's actual bytes contradict the declared extension."""

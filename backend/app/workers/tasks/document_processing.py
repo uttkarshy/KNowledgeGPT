@@ -27,7 +27,11 @@ from app.db.session import AsyncSessionLocal
 from app.models.document import Document
 from app.models.enums import DocumentStatus
 from app.services.upload.validation import FileValidationError, validate_uploaded_file
-from app.services.upload.virus_scan import VirusFoundError, VirusScanUnavailableError, scan_file
+from app.services.upload.virus_scan import (
+    VirusFoundError,
+    VirusScanUnavailableError,
+    scan_file,
+)
 from app.workers.celery_app import celery_app
 
 logger = logging.getLogger(__name__)
@@ -122,9 +126,13 @@ def process_document(self: Task, document_id: str) -> None:
             return
 
         # ---------------- Chunking + embedding (real, not a stub) ----------------
+        from app.services.embedding.pipeline import EmbeddingPipelineError
+
         async def _run_embedding_pipeline():
+            from app.services.embedding.pipeline import (
+                process_document_embeddings,
+            )
             from app.services.llm.factory import get_llm_provider
-            from app.services.embedding.pipeline import EmbeddingPipelineError, process_document_embeddings
 
             async with AsyncSessionLocal() as db:
                 doc = await db.get(Document, document_id)
@@ -159,8 +167,8 @@ def process_document(self: Task, document_id: str) -> None:
 
         try:
             chunk_count = _run_async(_run_embedding_pipeline())
-        except Exception as e:
-            logger.error("Embedding pipeline failed for document %s: %s", document_id, e)
+        except EmbeddingPipelineError:
+            logger.error("Embedding pipeline failed for document %s", document_id)
             return
 
         logger.info(

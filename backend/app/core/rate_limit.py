@@ -16,6 +16,8 @@ from fastapi import Depends, HTTPException, Request, status
 
 from app.core.config import Settings, get_settings
 
+_settings_dep = Depends(get_settings)
+
 
 @lru_cache
 def _get_redis_client(redis_url: str) -> redis.Redis:
@@ -30,7 +32,7 @@ def rate_limit(*, key_prefix: str, max_requests: int, window_seconds: int = 60):
         ))])
     """
 
-    async def _enforce(request: Request, settings: Settings = Depends(get_settings)) -> None:
+    async def _enforce(request: Request, settings: Settings = _settings_dep) -> None:
         client_ip = request.client.host if request.client else "unknown"
         redis_key = f"ratelimit:{key_prefix}:{client_ip}"
         client = _get_redis_client(settings.REDIS_URL)

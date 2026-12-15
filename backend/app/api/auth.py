@@ -22,6 +22,11 @@ from app.schemas.auth import (
 from app.services.auth import service as auth_service
 from app.services.auth.google_oauth import GoogleOAuthError, exchange_code_for_userinfo
 
+_user_dep = Depends(get_current_user)
+_db_dep = Depends(get_db)
+_settings_dep = Depends(get_settings)
+
+
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 
@@ -39,8 +44,8 @@ def _client_context(request: Request) -> tuple[str | None, str | None]:
 )
 async def register(
     body: RegisterRequest,
-    db: AsyncSession = Depends(get_db),
-    settings: Settings = Depends(get_settings),
+    db: AsyncSession = _db_dep,
+    settings: Settings = _settings_dep,
 ):
     try:
         user = await auth_service.register_user(
@@ -59,8 +64,8 @@ async def register(
 async def login(
     body: LoginRequest,
     request: Request,
-    db: AsyncSession = Depends(get_db),
-    settings: Settings = Depends(get_settings),
+    db: AsyncSession = _db_dep,
+    settings: Settings = _settings_dep,
 ):
     try:
         user = await auth_service.authenticate_user(db, email=body.email, password=body.password)
@@ -82,8 +87,8 @@ async def login(
 async def refresh(
     body: RefreshRequest,
     request: Request,
-    db: AsyncSession = Depends(get_db),
-    settings: Settings = Depends(get_settings),
+    db: AsyncSession = _db_dep,
+    settings: Settings = _settings_dep,
 ):
     try:
         pair = await auth_service.rotate_refresh_token(
@@ -103,17 +108,17 @@ async def refresh(
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
-async def logout(body: RefreshRequest, db: AsyncSession = Depends(get_db)):
+async def logout(body: RefreshRequest, db: AsyncSession = _db_dep):
     await auth_service.revoke_refresh_token(db, plaintext_refresh_token=body.refresh_token)
 
 
 @router.get("/me", response_model=UserPublic)
-async def me(current_user: User = Depends(get_current_user)):
+async def me(current_user: User = _user_dep):
     return current_user
 
 
 @router.post("/verify-email", response_model=UserPublic)
-async def verify_email(body: VerifyEmailRequest, db: AsyncSession = Depends(get_db)):
+async def verify_email(body: VerifyEmailRequest, db: AsyncSession = _db_dep):
     try:
         return await auth_service.verify_email(db, token=body.token)
     except auth_service.InvalidOrExpiredTokenError as e:
@@ -127,8 +132,8 @@ async def verify_email(body: VerifyEmailRequest, db: AsyncSession = Depends(get_
 )
 async def forgot_password(
     body: ForgotPasswordRequest,
-    db: AsyncSession = Depends(get_db),
-    settings: Settings = Depends(get_settings),
+    db: AsyncSession = _db_dep,
+    settings: Settings = _settings_dep,
 ):
     # Always returns 204 regardless of whether the email exists, to avoid
     # leaking which addresses are registered.
@@ -136,7 +141,7 @@ async def forgot_password(
 
 
 @router.post("/reset-password", response_model=UserPublic)
-async def reset_password(body: ResetPasswordRequest, db: AsyncSession = Depends(get_db)):
+async def reset_password(body: ResetPasswordRequest, db: AsyncSession = _db_dep):
     try:
         return await auth_service.confirm_password_reset(
             db, token=body.token, new_password=body.new_password
@@ -146,7 +151,7 @@ async def reset_password(body: ResetPasswordRequest, db: AsyncSession = Depends(
 
 
 @router.get("/google/login")
-async def google_login(settings: Settings = Depends(get_settings)):
+async def google_login(settings: Settings = _settings_dep):
     """Returns the URL the frontend should redirect the user to."""
     params = (
         f"client_id={settings.GOOGLE_CLIENT_ID}"
@@ -163,8 +168,8 @@ async def google_login(settings: Settings = Depends(get_settings)):
 async def google_callback(
     body: GoogleAuthCallbackRequest,
     request: Request,
-    db: AsyncSession = Depends(get_db),
-    settings: Settings = Depends(get_settings),
+    db: AsyncSession = _db_dep,
+    settings: Settings = _settings_dep,
 ):
     try:
         google_info = await exchange_code_for_userinfo(code=body.code, settings=settings)

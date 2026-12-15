@@ -31,10 +31,15 @@ from app.models.user import User
 _bearer_scheme = HTTPBearer(auto_error=False)
 
 
+_bearer_dep = Depends(_bearer_scheme)
+_db_dep = Depends(get_db)
+_settings_dep = Depends(get_settings)
+
+
 async def get_current_user(
-    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
-    db: AsyncSession = Depends(get_db),
-    settings: Settings = Depends(get_settings),
+    credentials: HTTPAuthorizationCredentials | None = _bearer_dep,
+    db: AsyncSession = _db_dep,
+    settings: Settings = _settings_dep,
 ) -> User:
     if credentials is None:
         raise HTTPException(
@@ -66,6 +71,9 @@ async def get_current_user(
     return user
 
 
+_user_dep = Depends(get_current_user)
+
+
 def require_role(*allowed_roles: UserRole):
     """Dependency factory: restricts a route to specific RBAC roles.
 
@@ -73,7 +81,7 @@ def require_role(*allowed_roles: UserRole):
     get_current_user, so this only adds the role check on top.
     """
 
-    async def _check_role(current_user: User = Depends(get_current_user)) -> User:
+    async def _check_role(current_user: User = _user_dep) -> User:
         if current_user.role not in allowed_roles:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,

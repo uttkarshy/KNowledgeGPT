@@ -99,7 +99,7 @@ class PDFExtractor(TextExtractor):
         return ExtractedDocument(pages=pages, detected_language=detected_language, page_count=len(pages))
 
     def _extract_native_blocks(
-        self, page: "fitz.Page", page_number: int, current_section_title: str | None
+        self, page: fitz.Page, page_number: int, current_section_title: str | None
     ) -> tuple[list[ExtractedBlock], str | None]:
         blocks: list[ExtractedBlock] = []
         page_dict = page.get_text("dict")

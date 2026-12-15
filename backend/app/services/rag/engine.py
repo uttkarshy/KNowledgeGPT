@@ -20,13 +20,18 @@ from dataclasses import dataclass, field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
-from app.models.chat import ChatCitation, ChatMessage as ChatMessageModel, ChatSession
+from app.models.chat import ChatCitation, ChatSession
+from app.models.chat import ChatMessage as ChatMessageModel
 from app.models.enums import MessageRole as DBMessageRole
 from app.schemas.llm import ChatMessage, LLMCompletionRequest, MessageRole
-from app.services.llm.base import LLMProvider
+from app.services.llm.base import LLMProvider, LLMProviderError
 from app.services.rag.context_compression import compress_context
 from app.services.rag.prompt_assembly import assemble_messages
-from app.services.rag.retrieval import RetrievalFilters, RetrievedChunk, similarity_search
+from app.services.rag.retrieval import (
+    RetrievalFilters,
+    RetrievedChunk,
+    similarity_search,
+)
 
 
 @dataclass
@@ -99,8 +104,8 @@ async def answer_question(
 
         embed_result = await provider.embed(EmbeddingRequest(texts=[question]))
         query_embedding = embed_result.embeddings[0]
-    except Exception as e:
-        yield RAGStreamEvent(type="error", error=f"Could not process your question: {e}")
+    except (LLMProviderError, TimeoutError, ValueError, IndexError):
+        yield RAGStreamEvent(type="error", error="Could not process your question.")
         return
 
     # ---------------- Retrieve ----------------
@@ -147,8 +152,8 @@ async def answer_question(
             if stream_chunk.done and stream_chunk.usage:
                 input_tokens = stream_chunk.usage.input_tokens
                 output_tokens = stream_chunk.usage.output_tokens
-    except Exception as e:
-        yield RAGStreamEvent(type="error", error=f"The model provider returned an error: {e}")
+    except (LLMProviderError, TimeoutError, ValueError):
+        yield RAGStreamEvent(type="error", error="The model provider returned an error.")
         return
 
     full_text = "".join(full_text_parts)
