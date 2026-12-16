@@ -1,0 +1,133 @@
+name: KnowledgeGPT manual Gemini acceptance
+on:
+  workflow_dispatch:
+    inputs:
+      free_project:
+        description: I verified both model quotas and an isolated Free Tier project with NO billing account
+        required: true
+        type: boolean
+        default: false
+      ram:
+        description: Whole stack memory cap for both synthetic PDFs
+        type: choice
+        required: true
+        options: [6G, 3G]
+        default: 6G
+
+permissions: {}
+concurrency:
+  group: kg-gemini-acceptance
+  cancel-in-progress: false
+
+jobs:
+  policy:
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'uttkarshy/KNowledgeGPT' &&
+      github.actor == github.repository_owner &&
+      github.ref == 'refs/heads/main' &&
+      github.run_attempt == 1 &&
+      inputs.free_project && (inputs.ram == '3G' || inputs.ram == '6G')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - &check_policy
+        name: Verify owner, current default branch, deployment rules and AWS lock
+        shell: python3 -I -S {0}
+        run: |
+          import json, os, sys, urllib.request
+          def check(ok):
+              if not ok:
+                  sys.exit("Environment or repository safety check failed. Do not add credentials.")
+          def read(path):
+              url = "https://api.github.com/repos/uttkarshy/KNowledgeGPT" + ("/" + path if path else "")
+              with urllib.request.urlopen(url, timeout=12) as response:
+                  check(response.url == url and response.status == 200)
+                  return json.load(response)
+          check(not os.environ.get("RUNNER_DEBUG"))
+          check(read("").get("default_branch") == "main")
+          check(read("actions/workflows/deploy.yml")["state"] == "disabled_manually")
+          check(read("branches/main")["commit"]["sha"] == os.environ["GITHUB_SHA"])
+          path = "environments/gemini-acceptance"
+          config = read(path)
+          check(config["can_admins_bypass"] is False)
+          check(config["deployment_branch_policy"] == {"protected_branches": False, "custom_branch_policies": True})
+          required = [r for r in config["protection_rules"] if r["type"] == "required_reviewers"]
+          check(len(required) == 1 and required[0].get("prevent_self_review") is False)
+          reviewers = required[0]["reviewers"]
+          check(len(reviewers) == 1 and reviewers[0]["type"] == "User")
+          owner = reviewers[0]["reviewer"]
+          check(owner["login"] == "uttkarshy" and owner["id"] == 20162457)
+          policy = read(path + "/deployment-branch-policies")
+          check(policy["total_count"] == 1 and len(policy["branch_policies"]) == 1)
+          rule = policy["branch_policies"][0]
+          check(rule["name"] == "main" and rule.get("type") == "branch")
+          print("PASS restricted acceptance environment and disabled AWS workflow")
+
+  live:
+    needs: policy
+    if: github.run_attempt == 1 && github.ref == 'refs/heads/main' && github.actor == github.repository_owner
+    environment: gemini-acceptance
+    runs-on: ubuntu-24.04
+    timeout-minutes: 32
+    strategy:
+      max-parallel: 1
+      fail-fast: true
+      matrix:
+        pdf: [text, scan]
+    env:
+      RAM: ${{ inputs.ram }}
+      PDF: ${{ matrix.pdf }}
+      COMPOSE_PROJECT_NAME: kg-audit
+      COMPOSE_FILE: compose.single-host.yml:compose.private-s3.yml:deploy/host-check/ci.yml:deploy/acceptance/relay.yml
+    steps:
+      - name: Fetch the exact public commit anonymously
+        env:
+          GIT_TERMINAL_PROMPT: "0"
+          GIT_CONFIG_NOSYSTEM: "1"
+          GIT_CONFIG_GLOBAL: /dev/null
+        run: |
+          git init --quiet
+          git -c http.followRedirects=false fetch --quiet --no-tags --no-recurse-submodules --depth=1 https://github.com/uttkarshy/KNowledgeGPT.git "38dd3d31d0f9bc7a00d1145d8d1264b63ee258cd"
+          test "$(git rev-parse FETCH_HEAD)" = "38dd3d31d0f9bc7a00d1145d8d1264b63ee258cd"
+          git checkout --quiet --detach FETCH_HEAD
+      - name: Check the immutable implementation and run offline relay tests
+        run: |
+          test -z "${RUNNER_DEBUG:-}"
+          test "$(git rev-parse HEAD)" = 38dd3d31d0f9bc7a00d1145d8d1264b63ee258cd
+          python3 -I -S -B deploy/acceptance/tests/test_gate.py
+          python3 -I -S -B deploy/acceptance/tests/test_watch.py
+      - name: Build the isolated synthetic stack without the key
+        run: bash deploy/host-check/setup.sh
+      - name: Start private TLS, storage, worker and the empty relay
+        run: bash deploy/host-check/start.sh
+      - name: Verify both credential handlers and the relay runtime before injection
+        run: |
+          test -z "${RUNNER_DEBUG:-}"
+          sha256sum --check <<'HASHES'
+          fe67a96bfa855514a681b6cacf9f3a227d7ca28d902b205df0f2b1607aae755b  deploy/acceptance/gate.py
+          b43074056595828f4cf4c659567148d4f491a8cf3406941e9f77a23edf0b85c1  deploy/acceptance/inject.py
+          HASHES
+          test "$(docker inspect -f '{{.HostConfig.LogConfig.Type}}' kg-acceptance-gate)" = none
+          test "$(docker inspect -f '{{.Config.User}}' kg-acceptance-gate)" = 65532:65532
+          test "$(docker inspect -f '{{.HostConfig.ReadonlyRootfs}}' kg-acceptance-gate)" = true
+          docker exec kg-acceptance-gate test -S /dev/shm/inject
+          docker exec kg-acceptance-gate test -r /run/kg-memory.events
+          /usr/bin/python3 -I -S -B deploy/acceptance/watch.py preflight
+      # Re-evaluate after each approval and build, immediately before the secret step.
+      - *check_policy
+      - name: Send the environment secret once via stdin to the isolated relay
+        env:
+          KG_RELAY_INPUT: ${{ secrets.GOOGLE_GEMINI_API_KEY }}
+        shell: /usr/bin/python3 -I -S -B {0}
+        run: |
+          import runpy
+          runpy.run_path('deploy/acceptance/inject.py', run_name='__main__')
+      - name: Test live metadata, embedding, PDF processing, citations, isolation and erasure
+        run: bash deploy/acceptance/check.sh
+      - name: Report bounded Google request counts and stop relay
+        if: always()
+        run: bash deploy/acceptance/finish.sh
+      - name: Report shared cgroup and disk measurements
+        if: always()
+        run: bash deploy/host-check/metrics.sh
