@@ -28,26 +28,48 @@ jobs:
       github.ref == 'refs/heads/main' &&
       github.run_attempt == 1 &&
       inputs.free_project && (inputs.ram == '3G' || inputs.ram == '6G')
+    permissions:
+      actions: read
+      contents: read
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     steps:
       - &check_policy
         name: Verify owner, current default branch, deployment rules and AWS lock
-        shell: python3 -I -S {0}
+        # Only this step receives the ephemeral GitHub token, including on the live recheck.
+        env:
+          GH_POLICY_TOKEN: ${{ github.token }}
+          POLICY_MAIN_SHA: ${{ github.sha }}
+        shell: /usr/bin/python3 -I -S -B {0}
         run: |
-          import json, os, sys, urllib.request
+          import http.client, json, os, sys
           def check(ok):
               if not ok:
                   sys.exit("Environment or repository safety check failed. Do not add credentials.")
-          def read(path):
-              url = "https://api.github.com/repos/uttkarshy/KNowledgeGPT" + ("/" + path if path else "")
-              with urllib.request.urlopen(url, timeout=12) as response:
-                  check(response.url == url and response.status == 200)
-                  return json.load(response)
           check(not os.environ.get("RUNNER_DEBUG"))
+          token = os.environ.pop("GH_POLICY_TOKEN", "")
+          check(token)
+          def read(path):
+              target = "/repos/uttkarshy/KNowledgeGPT" + ("/" + path if path else "")
+              # Direct HTTPS only. Never follow a redirect or fall back to anonymous access.
+              conn = http.client.HTTPSConnection("api.github.com", timeout=12)
+              try:
+                  conn.request("GET", target, headers={
+                      "User-Agent": "knowledgegpt-acceptance-policy",
+                      "Accept": "application/vnd.github+json",
+                      "Authorization": "Bearer " + token,
+                  })
+                  with conn.getresponse() as response:
+                      if response.status != 200:
+                          sys.exit(f"GitHub policy read failed for {target} (HTTP {response.status}).")
+                      return json.load(response)
+              except (OSError, http.client.HTTPException, ValueError):
+                  sys.exit(f"GitHub policy read failed for {target}.")
+              finally:
+                  conn.close()
           check(read("").get("default_branch") == "main")
           check(read("actions/workflows/deploy.yml")["state"] == "disabled_manually")
-          check(read("branches/main")["commit"]["sha"] == os.environ["GITHUB_SHA"])
+          check(read("branches/main")["commit"]["sha"] == os.environ["POLICY_MAIN_SHA"])
           path = "environments/gemini-acceptance"
           config = read(path)
           check(config["can_admins_bypass"] is False)
@@ -68,6 +90,9 @@ jobs:
     needs: policy
     if: github.run_attempt == 1 && github.ref == 'refs/heads/main' && github.actor == github.repository_owner
     environment: gemini-acceptance
+    permissions:
+      actions: read
+      contents: read
     runs-on: ubuntu-24.04
     timeout-minutes: 32
     strategy:
