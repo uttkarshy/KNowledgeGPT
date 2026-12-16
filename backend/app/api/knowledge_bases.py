@@ -16,14 +16,18 @@ from app.schemas.knowledge_base import (
 )
 from app.services import knowledge_base_service
 
+_user_dep = Depends(get_current_user)
+_db_dep = Depends(get_db)
+
+
 router = APIRouter(prefix="/api/knowledge-bases", tags=["knowledge-bases"])
 
 
 @router.post("", response_model=KnowledgeBasePublic, status_code=status.HTTP_201_CREATED)
 async def create_knowledge_base(
     body: CreateKnowledgeBaseRequest,
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    current_user: User = _user_dep,
+    db: AsyncSession = _db_dep,
 ):
     return await knowledge_base_service.create_knowledge_base(db, owner_id=current_user.id, body=body)
 
@@ -32,8 +36,8 @@ async def create_knowledge_base(
 async def list_knowledge_bases(
     include_archived: bool = False,
     search: str | None = None,
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    current_user: User = _user_dep,
+    db: AsyncSession = _db_dep,
 ):
     return await knowledge_base_service.list_knowledge_bases(
         db, owner_id=current_user.id, include_archived=include_archived, search=search
@@ -43,8 +47,8 @@ async def list_knowledge_bases(
 @router.get("/{kb_id}", response_model=KnowledgeBasePublic)
 async def get_knowledge_base(
     kb_id: uuid.UUID,
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    current_user: User = _user_dep,
+    db: AsyncSession = _db_dep,
 ):
     try:
         return await knowledge_base_service.get_owned_knowledge_base(db, kb_id=kb_id, owner_id=current_user.id)
@@ -56,8 +60,8 @@ async def get_knowledge_base(
 async def update_knowledge_base(
     kb_id: uuid.UUID,
     body: UpdateKnowledgeBaseRequest,
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    current_user: User = _user_dep,
+    db: AsyncSession = _db_dep,
 ):
     try:
         return await knowledge_base_service.update_knowledge_base(
@@ -70,8 +74,8 @@ async def update_knowledge_base(
 @router.post("/{kb_id}/archive", response_model=KnowledgeBasePublic)
 async def archive_knowledge_base(
     kb_id: uuid.UUID,
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    current_user: User = _user_dep,
+    db: AsyncSession = _db_dep,
 ):
     try:
         return await knowledge_base_service.archive_knowledge_base(db, kb_id=kb_id, owner_id=current_user.id)
@@ -82,8 +86,8 @@ async def archive_knowledge_base(
 @router.post("/{kb_id}/duplicate", response_model=KnowledgeBasePublic, status_code=status.HTTP_201_CREATED)
 async def duplicate_knowledge_base(
     kb_id: uuid.UUID,
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    current_user: User = _user_dep,
+    db: AsyncSession = _db_dep,
 ):
     try:
         return await knowledge_base_service.duplicate_knowledge_base(db, kb_id=kb_id, owner_id=current_user.id)
@@ -94,8 +98,8 @@ async def duplicate_knowledge_base(
 @router.get("/{kb_id}/stats", response_model=KnowledgeBaseStats)
 async def get_knowledge_base_stats(
     kb_id: uuid.UUID,
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    current_user: User = _user_dep,
+    db: AsyncSession = _db_dep,
 ):
     try:
         return await knowledge_base_service.get_knowledge_base_stats(db, kb_id=kb_id, owner_id=current_user.id)
@@ -106,8 +110,8 @@ async def get_knowledge_base_stats(
 @router.delete("/{kb_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_knowledge_base(
     kb_id: uuid.UUID,
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    current_user: User = _user_dep,
+    db: AsyncSession = _db_dep,
 ):
     try:
         await knowledge_base_service.delete_knowledge_base(db, kb_id=kb_id, owner_id=current_user.id)

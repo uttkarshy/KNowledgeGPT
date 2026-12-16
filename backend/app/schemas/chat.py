@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import Optional
 
 from pydantic import BaseModel
 
@@ -11,7 +10,7 @@ from app.models.enums import MessageRole
 
 class CreateSessionRequest(BaseModel):
     knowledge_base_id: uuid.UUID
-    title: Optional[str] = None
+    title: str | None = None
 
 
 class ChatSessionPublic(BaseModel):
@@ -30,8 +29,8 @@ class ChatSessionPublic(BaseModel):
 class CitationPublic(BaseModel):
     document_id: uuid.UUID
     document_name: str
-    page_number: Optional[int] = None
-    section: Optional[str] = None
+    page_number: int | None = None
+    section: str | None = None
     similarity_score: float
     excerpt: str
 
@@ -42,11 +41,11 @@ class ChatMessagePublic(BaseModel):
     id: uuid.UUID
     role: MessageRole
     content: str
-    model_used: Optional[str] = None
-    input_tokens: Optional[int] = None
-    output_tokens: Optional[int] = None
-    latency_ms: Optional[int] = None
-    confidence_score: Optional[float] = None
+    model_used: str | None = None
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    latency_ms: int | None = None
+    confidence_score: float | None = None
     citations: list[CitationPublic] = []
     created_at: datetime
 
@@ -55,5 +54,5 @@ class ChatMessagePublic(BaseModel):
 
 class AskQuestionRequest(BaseModel):
     question: str
-    document_ids: Optional[list[uuid.UUID]] = None
-    language: Optional[str] = None
+    document_ids: list[uuid.UUID] | None = None
+    language: str | None = None

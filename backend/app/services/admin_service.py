@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -109,7 +109,7 @@ async def get_analytics_summary(db: AsyncSession) -> AnalyticsSummary:
     total_sessions = await db.scalar(select(func.count(ChatSession.id))) or 0
     total_storage = await db.scalar(select(func.coalesce(func.sum(KnowledgeBase.storage_bytes_used), 0))) or 0
 
-    since = datetime.now(timezone.utc) - timedelta(hours=24)
+    since = datetime.now(UTC) - timedelta(hours=24)
     api_calls_24h = await db.scalar(select(func.count(ApiUsageLog.id)).where(ApiUsageLog.created_at >= since)) or 0
     api_errors_24h = await db.scalar(
         select(func.count(ApiUsageLog.id)).where(ApiUsageLog.created_at >= since, ApiUsageLog.status_code >= 400)

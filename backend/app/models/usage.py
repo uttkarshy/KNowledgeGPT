@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import uuid
-from typing import Optional
 
 from sqlalchemy import Enum, Float, ForeignKey, Integer, String
 from sqlalchemy.dialects.postgresql import INET, JSONB, UUID
@@ -21,15 +20,15 @@ class ApiUsageLog(Base, UUIDPKMixin, TimestampMixin):
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
     )
     endpoint: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
-    model: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
+    model: Mapped[str | None] = mapped_column(String(128), nullable=True)
 
     input_tokens: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     output_tokens: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
-    latency_ms: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
-    estimated_cost_usd: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    latency_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    estimated_cost_usd: Mapped[float | None] = mapped_column(Float, nullable=True)
 
     status_code: Mapped[int] = mapped_column(Integer, default=200, nullable=False)
-    error_message: Mapped[Optional[str]] = mapped_column(String(1024), nullable=True)
+    error_message: Mapped[str | None] = mapped_column(String(1024), nullable=True)
 
 
 class AuditLog(Base, UUIDPKMixin, TimestampMixin):
@@ -37,12 +36,12 @@ class AuditLog(Base, UUIDPKMixin, TimestampMixin):
 
     __tablename__ = "audit_logs"
 
-    user_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+    user_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
     )
     action: Mapped[AuditAction] = mapped_column(Enum(AuditAction, name="audit_action"), nullable=False, index=True)
-    resource_type: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
-    resource_id: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
-    ip_address: Mapped[Optional[str]] = mapped_column(INET, nullable=True)
-    user_agent: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
-    metadata_json: Mapped[Optional[dict]] = mapped_column(JSONB, nullable=True)
+    resource_type: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    resource_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    ip_address: Mapped[str | None] = mapped_column(INET, nullable=True)
+    user_agent: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    metadata_json: Mapped[dict | None] = mapped_column(JSONB, nullable=True)

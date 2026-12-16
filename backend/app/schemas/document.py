@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import Optional
 
 from pydantic import BaseModel, Field
 
@@ -32,11 +31,11 @@ class DocumentPublic(BaseModel):
     knowledge_base_id: uuid.UUID
     name: str
     file_type: FileType
-    language: Optional[str] = None
+    language: str | None = None
     status: DocumentStatus
-    status_detail: Optional[str] = None
+    status_detail: str | None = None
     processing_progress_pct: int
-    page_count: Optional[int] = None
+    page_count: int | None = None
     chunk_count: int
     original_size_bytes: int
     version: int
@@ -49,5 +48,5 @@ class DocumentPublic(BaseModel):
 class DocumentStatusResponse(BaseModel):
     id: uuid.UUID
     status: DocumentStatus
-    status_detail: Optional[str] = None
+    status_detail: str | None = None
     processing_progress_pct: int

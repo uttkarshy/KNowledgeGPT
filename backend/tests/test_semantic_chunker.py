@@ -1,5 +1,10 @@
 from app.services.chunking.semantic_chunker import chunk_document
-from app.services.extraction.schemas import ExtractedBlock, ExtractedDocument, ExtractedPage, SectionKind
+from app.services.extraction.schemas import (
+    ExtractedBlock,
+    ExtractedDocument,
+    ExtractedPage,
+    SectionKind,
+)
 
 
 def _doc(blocks):

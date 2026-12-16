@@ -17,6 +17,10 @@ from app.schemas.admin import (
 )
 from app.services import admin_service
 
+_db_dep = Depends(get_db)
+_admin_dep = Depends(require_admin)
+
+
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
 
@@ -26,8 +30,8 @@ async def list_users(
     role: str | None = None,
     limit: int = 50,
     offset: int = 0,
-    _admin: User = Depends(require_admin),
-    db: AsyncSession = Depends(get_db),
+    _admin: User = _admin_dep,
+    db: AsyncSession = _db_dep,
 ):
     users, _total = await admin_service.list_users(db, search=search, role=role, limit=limit, offset=offset)
     return users
@@ -36,8 +40,8 @@ async def list_users(
 @router.get("/users/{user_id}", response_model=UserDetailPublic)
 async def get_user_detail(
     user_id: uuid.UUID,
-    _admin: User = Depends(require_admin),
-    db: AsyncSession = Depends(get_db),
+    _admin: User = _admin_dep,
+    db: AsyncSession = _db_dep,
 ):
     try:
         detail = await admin_service.get_user_detail(db, user_id=user_id)
@@ -52,8 +56,8 @@ async def get_user_detail(
 @router.post("/users/{user_id}/suspend", response_model=AdminUserPublic)
 async def suspend_user(
     user_id: uuid.UUID,
-    admin: User = Depends(require_admin),
-    db: AsyncSession = Depends(get_db),
+    admin: User = _admin_dep,
+    db: AsyncSession = _db_dep,
 ):
     try:
         return await admin_service.suspend_user(db, admin_id=admin.id, user_id=user_id)
@@ -66,8 +70,8 @@ async def suspend_user(
 @router.post("/users/{user_id}/unsuspend", response_model=AdminUserPublic)
 async def unsuspend_user(
     user_id: uuid.UUID,
-    _admin: User = Depends(require_admin),
-    db: AsyncSession = Depends(get_db),
+    _admin: User = _admin_dep,
+    db: AsyncSession = _db_dep,
 ):
     try:
         return await admin_service.unsuspend_user(db, user_id=user_id)
@@ -78,8 +82,8 @@ async def unsuspend_user(
 @router.delete("/users/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_user(
     user_id: uuid.UUID,
-    admin: User = Depends(require_admin),
-    db: AsyncSession = Depends(get_db),
+    admin: User = _admin_dep,
+    db: AsyncSession = _db_dep,
 ):
     try:
         await admin_service.delete_user(db, admin_id=admin.id, user_id=user_id)
@@ -91,8 +95,8 @@ async def delete_user(
 
 @router.get("/analytics", response_model=AnalyticsSummary)
 async def get_analytics(
-    _admin: User = Depends(require_admin),
-    db: AsyncSession = Depends(get_db),
+    _admin: User = _admin_dep,
+    db: AsyncSession = _db_dep,
 ):
     return await admin_service.get_analytics_summary(db)
 
@@ -101,8 +105,8 @@ async def get_analytics(
 async def get_api_usage_logs(
     limit: int = 100,
     offset: int = 0,
-    _admin: User = Depends(require_admin),
-    db: AsyncSession = Depends(get_db),
+    _admin: User = _admin_dep,
+    db: AsyncSession = _db_dep,
 ):
     return await admin_service.get_api_usage_logs(db, limit=limit, offset=offset)
 
@@ -111,8 +115,8 @@ async def get_api_usage_logs(
 async def get_error_logs(
     limit: int = 100,
     offset: int = 0,
-    _admin: User = Depends(require_admin),
-    db: AsyncSession = Depends(get_db),
+    _admin: User = _admin_dep,
+    db: AsyncSession = _db_dep,
 ):
     return await admin_service.get_error_logs(db, limit=limit, offset=offset)
 
@@ -121,7 +125,7 @@ async def get_error_logs(
 async def get_audit_logs(
     limit: int = 100,
     offset: int = 0,
-    _admin: User = Depends(require_admin),
-    db: AsyncSession = Depends(get_db),
+    _admin: User = _admin_dep,
+    db: AsyncSession = _db_dep,
 ):
     return await admin_service.get_audit_logs(db, limit=limit, offset=offset)

@@ -6,8 +6,7 @@ rows directly — API routes call these functions and never write raw queries.
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timedelta, timezone
-from typing import Optional
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -24,7 +23,10 @@ from app.core.security import (
 from app.models.enums import AuthProvider, UserRole
 from app.models.user import RefreshToken, User
 from app.services.auth.google_oauth import GoogleUserInfo
-from app.services.email_service import send_password_reset_email, send_verification_email
+from app.services.email_service import (
+    send_password_reset_email,
+    send_verification_email,
+)
 
 
 class AuthError(Exception):
@@ -58,7 +60,7 @@ class TokenPair:
 # Registration / login
 # ----------------------------------------------------------------------
 async def register_user(
-    db: AsyncSession, *, settings: Settings, email: str, password: str, full_name: Optional[str]
+    db: AsyncSession, *, settings: Settings, email: str, password: str, full_name: str | None
 ) -> User:
     existing = await db.scalar(select(User).where(User.email == email))
     if existing:
@@ -87,7 +89,7 @@ async def authenticate_user(db: AsyncSession, *, email: str, password: str) -> U
     if user.is_suspended or not user.is_active:
         raise AccountSuspendedError("This account has been suspended")
 
-    user.last_login_at = datetime.now(timezone.utc)
+    user.last_login_at = datetime.now(UTC)
     return user
 
 
@@ -101,7 +103,7 @@ async def get_or_create_google_user(
     if user:
         if user.is_suspended or not user.is_active:
             raise AccountSuspendedError("This account has been suspended")
-        user.last_login_at = datetime.now(timezone.utc)
+        user.last_login_at = datetime.now(UTC)
         return user
 
     # Link by email if a password account already exists with this address.
@@ -110,7 +112,7 @@ async def get_or_create_google_user(
         user.google_id = google_info.sub
         if google_info.email_verified:
             user.is_verified = True
-        user.last_login_at = datetime.now(timezone.utc)
+        user.last_login_at = datetime.now(UTC)
         return user
 
     user = User(
@@ -121,7 +123,7 @@ async def get_or_create_google_user(
         auth_provider=AuthProvider.GOOGLE,
         google_id=google_info.sub,
         is_verified=google_info.email_verified,
-        last_login_at=datetime.now(timezone.utc),
+        last_login_at=datetime.now(UTC),
     )
     db.add(user)
     await db.flush()
@@ -132,12 +134,12 @@ async def get_or_create_google_user(
 # Token issuance / rotation / revocation
 # ----------------------------------------------------------------------
 async def issue_token_pair(
-    db: AsyncSession, *, user: User, settings: Settings, user_agent: Optional[str], ip_address: Optional[str]
+    db: AsyncSession, *, user: User, settings: Settings, user_agent: str | None, ip_address: str | None
 ) -> TokenPair:
     access_token = create_access_token(user_id=user.id, role=user.role.value, settings=settings)
 
     plaintext_refresh, refresh_hash = generate_refresh_token()
-    expires_at = datetime.now(timezone.utc) + timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS)
+    expires_at = datetime.now(UTC) + timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS)
     db.add(
         RefreshToken(
             user_id=user.id,
@@ -160,8 +162,8 @@ async def rotate_refresh_token(
     *,
     settings: Settings,
     plaintext_refresh_token: str,
-    user_agent: Optional[str],
-    ip_address: Optional[str],
+    user_agent: str | None,
+    ip_address: str | None,
 ) -> TokenPair:
     """Verifies the presented refresh token, revokes it, and issues a new
     pair (refresh token rotation). If a revoked token is presented again —
@@ -176,14 +178,14 @@ async def rotate_refresh_token(
     if stored.revoked:
         await db.execute(
             update(RefreshToken)
-            .where(RefreshToken.user_id == stored.user_id, RefreshToken.revoked == False)  # noqa: E712
+            .where(RefreshToken.user_id == stored.user_id, RefreshToken.revoked == False)
             .values(revoked=True)
         )
         raise InvalidOrExpiredTokenError(
             "This refresh token was already used. All sessions have been revoked as a precaution."
         )
 
-    if stored.expires_at < datetime.now(timezone.utc):
+    if stored.expires_at < datetime.now(UTC):
         raise InvalidOrExpiredTokenError("Refresh token has expired")
 
     user = await db.get(User, stored.user_id)
@@ -233,7 +235,7 @@ async def request_password_reset(db: AsyncSession, *, settings: Settings, email:
         # Deliberately do not reveal whether the email exists.
         return
     user.password_reset_token = generate_url_safe_token()
-    user.password_reset_expires_at = datetime.now(timezone.utc) + timedelta(
+    user.password_reset_expires_at = datetime.now(UTC) + timedelta(
         minutes=settings.PASSWORD_RESET_TOKEN_EXPIRE_MINUTES
     )
     await send_password_reset_email(settings, to=user.email, token=user.password_reset_token)
@@ -244,7 +246,7 @@ async def confirm_password_reset(db: AsyncSession, *, token: str, new_password: 
     if (
         not user
         or not user.password_reset_expires_at
-        or user.password_reset_expires_at < datetime.now(timezone.utc)
+        or user.password_reset_expires_at < datetime.now(UTC)
     ):
         raise InvalidOrExpiredTokenError("Invalid or expired password reset token")
 

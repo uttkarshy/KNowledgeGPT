@@ -23,14 +23,20 @@ from app.services.llm.base import LLMProvider
 from app.services.rag.engine import answer_question
 from app.services.rag.retrieval import RetrievalFilters
 
+_user_dep = Depends(get_current_user)
+_db_dep = Depends(get_db)
+_provider_dep = Depends(get_llm_provider)
+_settings_dep = Depends(get_settings)
+
+
 router = APIRouter(prefix="/api/chat", tags=["chat"])
 
 
 @router.post("/sessions", response_model=ChatSessionPublic, status_code=status.HTTP_201_CREATED)
 async def create_session(
     body: CreateSessionRequest,
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    current_user: User = _user_dep,
+    db: AsyncSession = _db_dep,
 ):
     try:
         return await chat_service.create_session(
@@ -43,8 +49,8 @@ async def create_session(
 @router.get("/sessions", response_model=list[ChatSessionPublic])
 async def list_sessions(
     knowledge_base_id: uuid.UUID | None = None,
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    current_user: User = _user_dep,
+    db: AsyncSession = _db_dep,
 ):
     return await chat_service.list_sessions(db, owner_id=current_user.id, knowledge_base_id=knowledge_base_id)
 
@@ -52,8 +58,8 @@ async def list_sessions(
 @router.get("/sessions/{session_id}/messages", response_model=list[ChatMessagePublic])
 async def get_messages(
     session_id: uuid.UUID,
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    current_user: User = _user_dep,
+    db: AsyncSession = _db_dep,
 ):
     try:
         return await chat_service.get_messages(db, session_id=session_id, owner_id=current_user.id)
@@ -65,10 +71,10 @@ async def get_messages(
 async def ask_question(
     session_id: uuid.UUID,
     body: AskQuestionRequest,
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-    settings: Settings = Depends(get_settings),
-    provider: LLMProvider = Depends(get_llm_provider),
+    current_user: User = _user_dep,
+    db: AsyncSession = _db_dep,
+    settings: Settings = _settings_dep,
+    provider: LLMProvider = _provider_dep,
 ):
     """Streams a RAG-grounded, cited answer as Server-Sent Events.
 

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import uuid
-from typing import Optional
 
 from sqlalchemy import BigInteger, Enum, ForeignKey, Integer, String, Text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
@@ -33,7 +32,7 @@ class Document(Base, UUIDPKMixin, TimestampMixin):
 
     name: Mapped[str] = mapped_column(String(512), nullable=False)
     file_type: Mapped[FileType] = mapped_column(Enum(FileType, name="file_type"), nullable=False)
-    language: Mapped[Optional[str]] = mapped_column(String(16), nullable=True)  # e.g. "en", "hi", "en+hi"
+    language: Mapped[str | None] = mapped_column(String(16), nullable=True)  # e.g. "en", "hi", "en+hi"
 
     status: Mapped[DocumentStatus] = mapped_column(
         Enum(DocumentStatus, name="document_status"),
@@ -41,27 +40,27 @@ class Document(Base, UUIDPKMixin, TimestampMixin):
         nullable=False,
         index=True,
     )
-    status_detail: Mapped[Optional[str]] = mapped_column(Text, nullable=True)  # error message if FAILED
+    status_detail: Mapped[str | None] = mapped_column(Text, nullable=True)  # error message if FAILED
     processing_progress_pct: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
 
     checksum: Mapped[str] = mapped_column(String(64), nullable=False, index=True)  # sha256 of original file
     version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
 
     original_size_bytes: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
-    page_count: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    page_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
     chunk_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
 
-    embedding_model: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
+    embedding_model: Mapped[str | None] = mapped_column(String(128), nullable=True)
 
     # S3 key while the file is transiently present during processing.
     # Set back to NULL once the original is deleted post-embedding.
-    temp_storage_key: Mapped[Optional[str]] = mapped_column(String(1024), nullable=True)
+    temp_storage_key: Mapped[str | None] = mapped_column(String(1024), nullable=True)
 
     # Free-form structured metadata extracted during processing
     # (author, source URL, custom tags, OCR engine used, etc.)
-    extra_metadata: Mapped[Optional[dict]] = mapped_column(JSONB, nullable=True)
+    extra_metadata: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
 
-    knowledge_base: Mapped["KnowledgeBase"] = relationship(back_populates="documents")  # noqa: F821
-    chunks: Mapped[list["DocumentChunk"]] = relationship(  # noqa: F821
+    knowledge_base: Mapped[KnowledgeBase] = relationship(back_populates="documents")  # noqa: F821
+    chunks: Mapped[list[DocumentChunk]] = relationship(  # noqa: F821
         back_populates="document", cascade="all, delete-orphan", order_by="DocumentChunk.chunk_index"
     )

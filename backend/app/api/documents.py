@@ -18,15 +18,20 @@ from app.schemas.document import (
 )
 from app.services import document_service
 
+_user_dep = Depends(get_current_user)
+_db_dep = Depends(get_db)
+_settings_dep = Depends(get_settings)
+
+
 router = APIRouter(prefix="/api/documents", tags=["documents"])
 
 
 @router.post("/upload-url", response_model=UploadUrlResponse, status_code=status.HTTP_201_CREATED)
 async def create_upload_url(
     body: UploadUrlRequest,
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-    settings: Settings = Depends(get_settings),
+    current_user: User = _user_dep,
+    db: AsyncSession = _db_dep,
+    settings: Settings = _settings_dep,
 ):
     """Step 1 of upload: register a PENDING document row and return a
     presigned S3 PUT URL. The client uploads the file bytes directly to S3,
@@ -57,9 +62,9 @@ async def create_upload_url(
 @router.post("/confirm", response_model=DocumentStatusResponse)
 async def confirm_upload(
     body: ConfirmUploadRequest,
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-    settings: Settings = Depends(get_settings),
+    current_user: User = _user_dep,
+    db: AsyncSession = _db_dep,
+    settings: Settings = _settings_dep,
 ):
     """Step 2 of upload: client confirms the S3 PUT finished. We verify the
     object actually exists (never trust the client alone) and enqueue
@@ -86,8 +91,8 @@ async def confirm_upload(
 @router.get("/{document_id}/status", response_model=DocumentStatusResponse)
 async def get_document_status(
     document_id: uuid.UUID,
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    current_user: User = _user_dep,
+    db: AsyncSession = _db_dep,
 ):
     """Polled by the frontend upload progress UI."""
     try:
@@ -106,8 +111,8 @@ async def get_document_status(
 @router.get("", response_model=list[DocumentPublic])
 async def list_documents(
     knowledge_base_id: uuid.UUID | None = None,
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    current_user: User = _user_dep,
+    db: AsyncSession = _db_dep,
 ):
     return await document_service.list_documents(
         db, owner_id=current_user.id, knowledge_base_id=knowledge_base_id
@@ -117,9 +122,9 @@ async def list_documents(
 @router.delete("/{document_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_document(
     document_id: uuid.UUID,
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-    settings: Settings = Depends(get_settings),
+    current_user: User = _user_dep,
+    db: AsyncSession = _db_dep,
+    settings: Settings = _settings_dep,
 ):
     try:
         await document_service.delete_document(

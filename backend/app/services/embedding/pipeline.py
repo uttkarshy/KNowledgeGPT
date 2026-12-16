@@ -20,8 +20,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.aws import delete_object
 from app.core.config import Settings
-from app.models.document import Document
 from app.models.chunk import DocumentChunk
+from app.models.document import Document
 from app.models.enums import DocumentStatus
 from app.models.knowledge_base import KnowledgeBase
 from app.schemas.llm import EmbeddingRequest

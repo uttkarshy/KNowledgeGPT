@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import Optional
 
 from pydantic import BaseModel, EmailStr
 
@@ -12,12 +11,12 @@ from app.models.enums import UserRole
 class AdminUserPublic(BaseModel):
     id: uuid.UUID
     email: EmailStr
-    full_name: Optional[str] = None
+    full_name: str | None = None
     role: UserRole
     is_active: bool
     is_verified: bool
     is_suspended: bool
-    last_login_at: Optional[datetime] = None
+    last_login_at: datetime | None = None
     created_at: datetime
 
     model_config = {"from_attributes": True}
@@ -45,10 +44,10 @@ class ApiUsageLogPublic(BaseModel):
     id: uuid.UUID
     user_id: uuid.UUID
     endpoint: str
-    model: Optional[str] = None
+    model: str | None = None
     input_tokens: int
     output_tokens: int
-    latency_ms: Optional[int] = None
+    latency_ms: int | None = None
     status_code: int
     created_at: datetime
 
@@ -57,11 +56,11 @@ class ApiUsageLogPublic(BaseModel):
 
 class AuditLogPublic(BaseModel):
     id: uuid.UUID
-    user_id: Optional[uuid.UUID] = None
+    user_id: uuid.UUID | None = None
     action: str
-    resource_type: Optional[str] = None
-    resource_id: Optional[str] = None
-    ip_address: Optional[str] = None
+    resource_type: str | None = None
+    resource_id: str | None = None
+    ip_address: str | None = None
     created_at: datetime
 
     model_config = {"from_attributes": True}
