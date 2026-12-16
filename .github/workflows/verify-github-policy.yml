@@ -1,0 +1,69 @@
+name: KnowledgeGPT read-only GitHub policy verification
+on:
+  push:
+    branches: [validation/knowledgegpt-policy-rate-limit]
+    paths: [.github/workflows/verify-github-policy.yml]
+
+permissions: {}
+jobs:
+  verify:
+    if: github.repository == 'uttkarshy/KNowledgeGPT' && github.actor == github.repository_owner && github.run_attempt == 1
+    permissions:
+      actions: read
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      # Push SHA belongs to this verification branch. Check against the reviewed main commit.
+      - &check_policy
+        name: Verify owner, current default branch, deployment rules and AWS lock
+        # Only this step receives the ephemeral GitHub token, including on the live recheck.
+        env:
+          GH_POLICY_TOKEN: ${{ github.token }}
+          POLICY_MAIN_SHA: "0e81beee10247c353ccaa21b61ae58fcb7c21873"
+        shell: /usr/bin/python3 -I -S -B {0}
+        run: |
+          import http.client, json, os, sys
+          def check(ok):
+              if not ok:
+                  sys.exit("Environment or repository safety check failed. Do not add credentials.")
+          check(not os.environ.get("RUNNER_DEBUG"))
+          token = os.environ.pop("GH_POLICY_TOKEN", "")
+          check(token)
+          def read(path):
+              target = "/repos/uttkarshy/KNowledgeGPT" + ("/" + path if path else "")
+              # Direct HTTPS only. Never follow a redirect or fall back to anonymous access.
+              conn = http.client.HTTPSConnection("api.github.com", timeout=12)
+              try:
+                  conn.request("GET", target, headers={
+                      "User-Agent": "knowledgegpt-acceptance-policy",
+                      "Accept": "application/vnd.github+json",
+                      "Authorization": "Bearer " + token,
+                  })
+                  with conn.getresponse() as response:
+                      if response.status != 200:
+                          sys.exit(f"GitHub policy read failed for {target} (HTTP {response.status}).")
+                      return json.load(response)
+              except (OSError, http.client.HTTPException, ValueError):
+                  sys.exit(f"GitHub policy read failed for {target}.")
+              finally:
+                  conn.close()
+          check(read("").get("default_branch") == "main")
+          check(read("actions/workflows/deploy.yml")["state"] == "disabled_manually")
+          check(read("branches/main")["commit"]["sha"] == os.environ["POLICY_MAIN_SHA"])
+          path = "environments/gemini-acceptance"
+          config = read(path)
+          check(config["can_admins_bypass"] is False)
+          check(config["deployment_branch_policy"] == {"protected_branches": False, "custom_branch_policies": True})
+          required = [r for r in config["protection_rules"] if r["type"] == "required_reviewers"]
+          check(len(required) == 1 and required[0].get("prevent_self_review") is False)
+          reviewers = required[0]["reviewers"]
+          check(len(reviewers) == 1 and reviewers[0]["type"] == "User")
+          owner = reviewers[0]["reviewer"]
+          check(owner["login"] == "uttkarshy" and owner["id"] == 20162457)
+          policy = read(path + "/deployment-branch-policies")
+          check(policy["total_count"] == 1 and len(policy["branch_policies"]) == 1)
+          rule = policy["branch_policies"][0]
+          check(rule["name"] == "main" and rule.get("type") == "branch")
+          print("PASS restricted acceptance environment and disabled AWS workflow")
+      - *check_policy
